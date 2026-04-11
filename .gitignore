@@ -3,10 +3,11 @@
 .claude/settings.local
 *.local
 
-# Environment
+# Environment (root + infra)
 .env
 .env.local
 .env.*.local
+infra/.env
 
 # IDE
 .vscode/*

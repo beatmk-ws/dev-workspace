@@ -9,6 +9,9 @@
 
 > **모든 FE 프로젝트의 컴포넌트, 테마, 프로바이더, 레이아웃은
 > `frontend-storybook-design-pattern` (FSDP) 프로젝트에서 가져온다.**
+>
+> **상세 변환 가이드**: `dev-workspace/templates/examples/fsdp-to-widget-pattern.md`
+> — FSDP → Widget 대시보드 변환의 구체적인 구조 매핑, 코드 패턴, 체크리스트 포함
 
 FSDP 경로: `c:/Users/pc773/Documents/dev/personal/frontend-storybook-design-pattern`
 

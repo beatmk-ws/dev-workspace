@@ -70,9 +70,13 @@ done
 **템플릿 파일 경로**: `dev-workspace/templates/claude-config/`
 
 ### 모든 레포에 생성:
-- `.claude/settings.json` -- 공유 설정 (빈 allow, tracked)
+- `.claude/settings.json` -- 공유 설정 + **hooks** (tracked)
+  - 소스: `settings.template.json` (PreToolUse hook으로 main/master 브랜치 커밋/푸시 차단)
 - `.claude/settings.local.json` -- 개인 auto-allow 설정 (**gitignored**)
   - 소스: `settings-local.template.json`
+- `.claude/hooks/check-git-branch.sh` -- 브랜치 보호 hook 스크립트
+  - 소스: `hooks/check-git-branch.sh`
+  - `git commit` 또는 `git push` 실행 시 현재 브랜치 검사, main/master이면 차단
 - `.claude/context.json` -- 프로젝트 컨텍스트
   - 소스: `context.template.json`, 플레이스홀더를 REPO_STACKS/REPO_TYPES로 치환
 - `.claude/plan.json` -- 개발 로드맵
@@ -290,6 +294,8 @@ docker compose up -d  # postgres:5432 로 접속 (Docker 네트워크)
 
 - [ ] 각 레포에 GitHub repo 생성 완료
 - [ ] 각 레포에 `.claude/` 디렉토리 생성 (settings.json, settings.local.json, context.json, plan.json, references.json)
+- [ ] 각 레포에 `.claude/hooks/check-git-branch.sh` 생성 (main/master 브랜치 보호)
+- [ ] 각 레포의 `.claude/settings.json`에 hooks 설정 포함 확인
 - [ ] PRIMARY_REPO에 `.claude/integrated-context.json` 생성
 - [ ] 각 레포의 `.gitignore`에 `settings.local.json` 포함 확인
 - [ ] 각 레포에 `CLAUDE.md` 생성 (base + conventions + agent-directives)
@@ -304,6 +310,8 @@ docker compose up -d  # postgres:5432 로 접속 (Docker 네트워크)
 
 - [ ] 각 레포 로컬 존재 확인
 - [ ] 기존 `.claude/` 존재 여부 확인 (있으면 머지, 없으면 새로 생성)
+- [ ] `.claude/settings.json`에 hooks 설정 머지 (기존 allow 보존 + hooks 추가)
+- [ ] `.claude/hooks/check-git-branch.sh` 생성 (main/master 브랜치 보호)
 - [ ] `.claude/settings.local.json` 생성 (기존 있으면 보존)
 - [ ] `.claude/context.json` 생성 (기존 코드 구조를 분석하여 directoryStructure 채움)
 - [ ] `.claude/plan.json` 생성

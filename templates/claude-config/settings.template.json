@@ -1,0 +1,23 @@
+{
+  "$schema": "Claude Code shared project settings template (committed to git)",
+  "$usage": "각 레포의 .claude/settings.json으로 복사. hooks 경로는 프로젝트 루트 기준.",
+
+  "permissions": {
+    "allow": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git *)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

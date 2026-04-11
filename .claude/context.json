@@ -5,8 +5,12 @@
   "description": "Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라",
   "modules": {
     "templates": {
-      "description": "Claude Code 프로젝트 초기화를 위한 CLAUDE.md, .claude/ config 템플릿, Agent Directives 프롬프트 엔지니어링",
-      "path": "templates/"
+      "description": "Claude Code 프로젝트 초기화를 위한 CLAUDE.md, .claude/ config 템플릿, 프롬프트 엔지니어링 + 하네스 엔지니어링 (hooks)",
+      "path": "templates/",
+      "hooks": {
+        "description": "PreToolUse hooks — 브랜치 보호 등 정책을 기술적으로 강제",
+        "path": "templates/claude-config/hooks/"
+      }
     },
     "infra": {
       "description": "여러 BE 프로젝트가 공유하는 로컬 Docker 인프라 (MariaDB, PostgreSQL, Redis, OpenSearch, Monitoring)",
@@ -31,7 +35,7 @@
     "personal": [
       "segan-fe", "segan-be", "segan-electron",
       "task-management-be", "task-management-dashboard",
-      "manman-market-fe", "manman-market-be",
+      "manman-market-fe", "manman-market-be", "manman-market-admin", "manman-market-program",
       "erabot-ai", "erabot-dashboard"
     ],
     "kimchang": [

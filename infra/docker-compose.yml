@@ -1,0 +1,106 @@
+# Shared Local Infrastructure
+# 여러 BE 프로젝트가 공유하는 로컬 개발 인프라
+#
+# 사용법:
+#   docker compose --profile db up -d          # MariaDB + PostgreSQL
+#   docker compose --profile cache up -d       # Redis
+#   docker compose --profile search up -d      # OpenSearch
+#   docker compose --profile manman up -d      # manman-market에 필요한 서비스만
+#   docker compose --profile segan up -d       # segan에 필요한 서비스만
+#   docker compose --profile all up -d         # 전체
+#   docker compose down                        # 전체 중지
+
+services:
+
+  # ──────────────────────────────────────────────
+  # MariaDB 11.4
+  # consumers: task-management-be, manman-market-be, erabot-ai
+  # ──────────────────────────────────────────────
+  mariadb:
+    image: mariadb:11.4
+    container_name: mariadb
+    restart: unless-stopped
+    profiles: ["db", "all", "task-management", "manman", "erabot"]
+    ports:
+      - "${MARIADB_PORT:-3306}:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./init/mariadb:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # PostgreSQL 16
+  # consumers: cir-forensic-ai-be, cir-pentest-ai-be, segan-be
+  # ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    restart: unless-stopped
+    profiles: ["db", "all", "forensic", "pentest", "segan"]
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init/postgres:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # Redis 7
+  # consumers: task-management-be, cir-pentest-ai-be
+  # ──────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+    profiles: ["cache", "all", "task-management", "pentest"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ──────────────────────────────────────────────
+  # OpenSearch 2.17
+  # consumers: erabot-ai, cir-forensic-ai-be
+  # ──────────────────────────────────────────────
+  opensearch:
+    image: opensearchproject/opensearch:2.17.0
+    container_name: opensearch
+    restart: unless-stopped
+    profiles: ["search", "all", "erabot", "forensic"]
+    ports:
+      - "${OPENSEARCH_PORT:-9200}:9200"
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+
+volumes:
+  mariadb-data:
+  postgres-data:
+  redis-data:
+  opensearch-data:

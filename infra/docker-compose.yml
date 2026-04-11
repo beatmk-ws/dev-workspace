@@ -8,9 +8,27 @@
 #   docker compose --profile manman up -d      # manman-market에 필요한 서비스만
 #   docker compose --profile segan up -d       # segan에 필요한 서비스만
 #   docker compose --profile all up -d         # 전체
+#   docker compose --profile proxy up -d       # Caddy 리버스 프록시 (로컬 도메인)
 #   docker compose down                        # 전체 중지
 
 services:
+
+  # ──────────────────────────────────────────────
+  # Caddy — 로컬 리버스 프록시
+  # *.local 도메인으로 FE/BE 서버에 접속
+  # ──────────────────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    container_name: caddy
+    restart: unless-stopped
+    profiles: ["proxy", "all"]
+    ports:
+      - "80:80"
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # ──────────────────────────────────────────────
   # MariaDB 11.4
@@ -104,3 +122,4 @@ volumes:
   postgres-data:
   redis-data:
   opensearch-data:
+  caddy-data:

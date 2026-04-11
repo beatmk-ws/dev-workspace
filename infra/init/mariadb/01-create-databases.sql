@@ -1,7 +1,7 @@
 -- Shared Local Infrastructure: MariaDB
--- 이 파일은 root 계정 초기화만 담당합니다.
--- 프로젝트별 DB/유저는 각 BE 프로젝트의 db-init에서 관리합니다.
+-- 이 파일은 컨테이너 초기화 시 실행됩니다.
+-- root 계정은 docker-compose.yml의 MARIADB_ROOT_PASSWORD로 자동 생성됩니다.
 --
--- 각 BE 프로젝트에서 db-init 방법:
---   docker compose --profile init up
---   → root 계정으로 접속하여 자기 DB + 유저 생성
+-- 프로젝트별 DB/유저 생성은 각 BE 프로젝트 책임:
+--   각 BE의 docker-compose.yml에 db-init 프로파일로 관리
+--   root 접속 정보는 dev-workspace/infra/.env.example 참조

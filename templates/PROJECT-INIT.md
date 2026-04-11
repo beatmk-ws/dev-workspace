@@ -122,13 +122,48 @@ claude --add-dir ${BASE_DIR}/${OTHER_REPO_1} --add-dir ${BASE_DIR}/${OTHER_REPO_
 
 ---
 
-## 6. 공유 인프라 연동
+## 6. 공유 인프라 연동 (BE 레포가 있는 경우)
 
-BE 레포가 있는 경우, `dev-workspace/infra/`의 shared-local-infra와 연결:
+BE 레포가 있으면, 자체 DB/Cache 컨테이너를 만들지 않고 `shared-local-infra`에 연결한다.
 
-1. `dev-workspace/.claude/context.json`의 `infraServices`에 새 consumer 추가
-2. `infra/init/`에 해당 프로젝트의 DB 초기화 스크립트 추가
-3. BE 레포의 `CLAUDE.md`에 인프라 연결 정보 반영
+### 6-1. BE 레포에 docker-compose.yml 생성
+
+소스: `templates/claude-config/docker-compose.be.template.yml`
+
+- 자체 DB/Redis/OpenSearch 컨테이너 정의 **없음**
+- `networks.shared-infra.external: true`로 shared-local-infra 네트워크에 참여
+- environment에서 `mariadb:3306` / `postgres:5432` / `redis:6379` 등 공유 컨테이너 호스트명 사용
+- 프로젝트 스택에 맞게 DB 타입(MariaDB/PostgreSQL), 포트, 환경변수 조정
+
+### 6-2. shared-local-infra에 DB 초기화 추가
+
+1. `dev-workspace/infra/init/mariadb/` 또는 `infra/init/postgres/`에 SQL 스크립트 추가:
+   ```sql
+   -- init/postgres/XX-${SERVICE_NAME}.sql
+   CREATE DATABASE IF NOT EXISTS ${DB_NAME};
+   CREATE USER IF NOT EXISTS '${DB_USER}' WITH PASSWORD '${DB_PASS}';
+   GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_USER};
+   ```
+2. `dev-workspace/.claude/context.json`의 `infraServices`에 새 consumer 추가
+3. Docker Compose profile에 새 서비스 프로파일 추가 (예: `--profile segan`)
+
+### 6-3. BE 프로젝트 연동 정보 반영
+
+- BE 레포의 `CLAUDE.md`에 인프라 연결 정보 삽입 (be-conventions.md의 인프라 섹션)
+- BE 레포의 `application.yml` (또는 `.env`)에 shared-infra DB 접속 정보 설정
+- `integrated-context.json`의 `infraDependencies`에 DB/Cache 정보 추가
+
+### 6-4. 개발 워크플로우
+
+```bash
+# 1. 인프라 먼저 기동 (dev-workspace/infra/ 에서)
+cd dev-workspace/infra
+docker compose --profile ${SERVICE_NAME} up -d
+
+# 2. BE 앱 실행 (IDE 또는 직접)
+cd ${SERVICE_NAME}-be
+./gradlew bootRun   # 또는 docker compose up -d
+```
 
 ---
 
@@ -140,7 +175,9 @@ BE 레포가 있는 경우, `dev-workspace/infra/`의 shared-local-infra와 연�
 - [ ] 각 레포의 `.gitignore`에 `settings.local.json` 포함 확인
 - [ ] 각 레포에 `CLAUDE.md` 생성 (base + conventions + agent-directives)
 - [ ] PRIMARY_REPO에 Additional Directory 설정
-- [ ] BE 레포가 있으면 `dev-workspace/infra/` 연동 설정
+- [ ] BE 레포에 `docker-compose.yml` 생성 (shared-infra 네트워크 연결, 자체 DB 없음)
+- [ ] `dev-workspace/infra/init/`에 DB 초기화 SQL 추가
+- [ ] `dev-workspace/.claude/context.json` infraServices에 consumer 추가
 - [ ] 각 레포에서 initial commit + push
 - [ ] `dev-workspace/.claude/context.json`의 `relatedProjects` 업데이트
 

@@ -1,0 +1,40 @@
+# BE 프로젝트용 docker-compose 템플릿
+# 자체 DB/Cache 컨테이너를 띄우지 않고, shared-local-infra의 공유 인프라에 연결
+#
+# 사용법:
+#   docker compose up -d  (BE 앱 컨테이너만 기동)
+#   shared-local-infra에서: docker compose --profile ${PROFILE} up -d  (인프라 기동)
+
+services:
+  ${SERVICE_NAME}-be:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ${SERVICE_NAME}-be
+    ports:
+      - "${BE_PORT}:${BE_PORT}"
+    environment:
+      # DB 연결 — shared-local-infra 컨테이너 참조
+      # MariaDB 사용 시:
+      # SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/${DB_NAME}
+      # PostgreSQL 사용 시:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS}
+      # Redis 사용 시:
+      # SPRING_DATA_REDIS_HOST: redis
+      # SPRING_DATA_REDIS_PORT: 6379
+      # OpenSearch 사용 시:
+      # OPENSEARCH_HOST: opensearch
+      # OPENSEARCH_PORT: 9200
+    networks:
+      - shared-infra
+    # depends_on 없음 — 인프라는 shared-local-infra에서 별도 관리
+    # BE 기동 전에 shared-local-infra에서 필요한 profile을 먼저 올려야 함
+
+networks:
+  shared-infra:
+    external: true
+    name: shared-local-infra_default
+    # shared-local-infra의 docker-compose가 생성하는 네트워크에 참여
+    # 네트워크명은 shared-local-infra 프로젝트 디렉토리명 + _default

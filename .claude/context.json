@@ -42,7 +42,7 @@
   },
   "infraServices": {
     "mariadb": { "port": 3306, "consumers": ["task-management-be", "manman-market-be", "erabot-ai"] },
-    "postgres": { "port": 5432, "consumers": ["cir-forensic-ai-be", "cir-pentest-ai-be", "segan-be"] },
+    "postgres": { "port": 5432, "consumers": ["cir-forensic-ai-be", "cir-pentest-ai-be", "segan-be"], "databases": { "segan": "segan-be" } },
     "redis": { "port": 6379, "consumers": ["task-management-be", "cir-pentest-ai-be"] },
     "opensearch": { "port": 9200, "consumers": ["erabot-ai", "cir-forensic-ai-be"] },
     "monitoring": { "ports": { "prometheus": 9090, "grafana": 3001, "loki": 3100, "tempo": 3200 } }

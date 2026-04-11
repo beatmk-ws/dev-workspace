@@ -57,6 +57,12 @@
           "password": "pentest_dev",
           "consumer": "cir-pentest-ai-be",
           "profiles": ["pentest"]
+        },
+        "segan": {
+          "user": "segan",
+          "password": "segan_dev",
+          "consumer": "segan-be",
+          "profiles": ["segan"]
         }
       }
     },

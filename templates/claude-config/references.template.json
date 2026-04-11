@@ -1,0 +1,9 @@
+{
+  "$schema": "Claude Code external references template",
+  "$usage": "프로젝트에서 참조하는 외부 도구, API, 문서를 등록. .claude/references.json으로 저장",
+
+  "version": "0.1.0",
+  "references": [],
+  "apis": [],
+  "tools": []
+}

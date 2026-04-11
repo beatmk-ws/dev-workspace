@@ -1,0 +1,35 @@
+{
+  "$schema": "Claude Code multi-repo integrated context template",
+  "$usage": "PRIMARY_REPO에서만 생성. 멀티 레포 간 API 계약, 공유 타입, 인프라 의존성 관리. .claude/integrated-context.json으로 저장",
+
+  "service": "${SERVICE_NAME}",
+  "version": "0.1.0",
+  "lastUpdated": "${TODAY}",
+  "repos": {
+    "$comment": "REPOS 목록에서 자동 생성",
+    "${REPO_NAME}": {
+      "path": "${BASE_DIR}/${REPO_NAME}",
+      "type": "${PROJECT_TYPE}",
+      "stack": "${STACK_SUMMARY}"
+    }
+  },
+  "apiContracts": {
+    "$comment": "BE에서 제공하는 API 엔드포인트와 FE에서 소비하는 훅/서비스 매핑",
+    "endpoints": []
+  },
+  "sharedTypes": {
+    "$comment": "프로젝트 간 공유되는 타입/enum 정의",
+    "types": []
+  },
+  "infraDependencies": {
+    "$comment": "shared-local-infra와의 연결 정보",
+    "databases": [],
+    "caches": [],
+    "searchEngines": []
+  },
+  "crossProjectRules": [
+    "FE와 BE를 함께 수정할 때: 양쪽 빌드 검증 + commit + integrated-context.json 업데이트",
+    "새 API 엔드포인트 추가 시: BE Controller -> FE API hooks -> apiContracts 업데이트",
+    "새 인프라 리소스 필요 시: shared-local-infra에 추가 -> BE 환경변수 반영 -> infraDependencies 업데이트"
+  ]
+}

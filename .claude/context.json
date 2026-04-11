@@ -1,0 +1,37 @@
+{
+  "project": "dev-workspace",
+  "version": "0.1.0",
+  "type": "meta-tooling",
+  "description": "Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라",
+  "modules": {
+    "templates": {
+      "description": "Claude Code 프로젝트 초기화를 위한 CLAUDE.md, .claude/ config 템플릿, Agent Directives 프롬프트 엔지니어링",
+      "path": "templates/"
+    },
+    "infra": {
+      "description": "여러 BE 프로젝트가 공유하는 로컬 Docker 인프라 (MariaDB, PostgreSQL, Redis, OpenSearch, Monitoring)",
+      "path": "infra/"
+    }
+  },
+  "relatedProjects": {
+    "personal": [
+      "segan-fe", "segan-be", "segan-electron",
+      "task-management-be", "task-management-dashboard",
+      "manman-market-fe", "manman-market-be",
+      "erabot-ai", "erabot-dashboard"
+    ],
+    "kimchang": [
+      "cir-forensic-ai-dashboard", "cir-forensic-ai-be",
+      "cir-forensic-ai-cdk", "cir-forensic-ai-container",
+      "cir-pentest-ai-be"
+    ]
+  },
+  "infraServices": {
+    "mariadb": { "port": 3306, "consumers": ["task-management-be", "manman-market-be", "erabot-ai"] },
+    "postgres": { "port": 5432, "consumers": ["cir-forensic-ai-be", "cir-pentest-ai-be", "segan-be"] },
+    "redis": { "port": 6379, "consumers": ["task-management-be", "cir-pentest-ai-be"] },
+    "opensearch": { "port": 9200, "consumers": ["erabot-ai", "cir-forensic-ai-be"] },
+    "monitoring": { "ports": { "prometheus": 9090, "grafana": 3001, "loki": 3100, "tempo": 3200 } }
+  },
+  "status": "initializing"
+}

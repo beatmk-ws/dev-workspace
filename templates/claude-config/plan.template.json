@@ -1,0 +1,14 @@
+{
+  "$schema": "Claude Code development roadmap template",
+  "$usage": "초기화 시 첫 번째 phase의 description을 채워서 .claude/plan.json으로 저장",
+
+  "version": "0.1.0",
+  "lastUpdated": "${TODAY}",
+  "phases": {
+    "phase-1": {
+      "status": "in-progress",
+      "description": "${PHASE_1_DESCRIPTION}",
+      "tasks": {}
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "version": "0.1.0",
+  "lastUpdated": "2026-04-11",
+  "phases": {
+    "phase-1-templates": {
+      "status": "in-progress",
+      "description": "Claude Code 프로젝트 초기화 템플릿 체계 구축",
+      "tasks": {
+        "project-init-context": { "status": "completed", "description": "PROJECT-INIT.md 메인 초기화 컨텍스트 파일" },
+        "agent-directives": { "status": "completed", "description": "Agent Directives 프롬프트 엔지니어링 템플릿" },
+        "claude-md-templates": { "status": "completed", "description": "CLAUDE.md 템플릿 (base + FE/BE/Infra 컨벤션)" },
+        "config-templates": { "status": "completed", "description": "context.json, plan.json, references.json 템플릿" },
+        "settings-local-template": { "status": "completed", "description": "settings.local.json auto-allow 템플릿" }
+      }
+    },
+    "phase-2-shared-infra": {
+      "status": "pending",
+      "description": "공유 로컬 Docker 인프라 구축 (MariaDB, PostgreSQL, Redis, OpenSearch, Monitoring)",
+      "tasks": {
+        "collect-db-info": { "status": "pending", "description": "각 BE 프로젝트의 docker-compose/application.yml에서 DB 접속 정보 수집" },
+        "docker-compose-files": { "status": "pending", "description": "profiles 기반 docker-compose 파일 작성" },
+        "init-scripts": { "status": "pending", "description": "DB/유저 초기화 SQL 스크립트" },
+        "monitoring-stack": { "status": "pending", "description": "Prometheus + Grafana + Loki + Tempo 통합" },
+        "startup-scripts": { "status": "pending", "description": "start.sh / status.sh 유틸리티" },
+        "migrate-existing": { "status": "pending", "description": "기존 BE 프로젝트의 docker-compose에서 인프라 서비스 제거" }
+      }
+    }
+  }
+}

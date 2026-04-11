@@ -127,14 +127,17 @@ done
 
 ## 5. Additional Directory 연결
 
-PRIMARY_REPO에서 Claude Code 실행 시 다른 레포를 Additional Working Directory로 연결.
+PRIMARY_REPO에서 Claude Code 실행 시, 다른 서비스 레포 + dev-workspace를 Additional Directory로 연결.
+
+**dev-workspace를 항상 포함한다** — BE의 인프라 정보, 템플릿 업데이��� 등을 실시간으로 참조하기 위함.
 
 ### VS Code (`${PRIMARY_REPO}/.vscode/settings.json`):
 ```json
 {
   "claude-code.additionalDirectories": [
     "${BASE_DIR}/${OTHER_REPO_1}",
-    "${BASE_DIR}/${OTHER_REPO_2}"
+    "${BASE_DIR}/${OTHER_REPO_2}",
+    "${BASE_DIR}/dev-workspace"
   ]
 }
 ```
@@ -142,7 +145,7 @@ PRIMARY_REPO에서 Claude Code 실행 시 다른 레포를 Additional Working Di
 ### CLI:
 ```bash
 cd ${BASE_DIR}/${PRIMARY_REPO}
-claude --add-dir ${BASE_DIR}/${OTHER_REPO_1} --add-dir ${BASE_DIR}/${OTHER_REPO_2}
+claude --add-dir ${BASE_DIR}/${OTHER_REPO_1} --add-dir ${BASE_DIR}/${OTHER_REPO_2} --add-dir ${BASE_DIR}/dev-workspace
 ```
 
 ---
@@ -151,43 +154,132 @@ claude --add-dir ${BASE_DIR}/${OTHER_REPO_1} --add-dir ${BASE_DIR}/${OTHER_REPO_
 
 BE 레포가 있으면, 자체 DB/Cache 컨테이너를 만들지 않고 `shared-local-infra`에 연결한다.
 
-### 6-1. BE 레포에 docker-compose.yml 생성
+### 인프라 인지 메커니즘
+
+```
+dev-workspace/infra/registry.json   <-- Single Source of Truth (전체 인프라 정보)
+        │
+        │  [init 시점] PROJECT-INIT가 registry를 읽어서 주입
+        ▼
+┌─────────────────────────────────────────────────────────────┐
+│ BE 프로젝트에 주입되는 것들:                                 │
+│                                                             │
+│ 1. .claude/context.json                                     │
+���    └─ infraDependencies: { db, cache, search 접속 정보 }    │
+│                                                             │
+│ 2. CLAUDE.md                                                │
+│    └─ "로컬 ���프라 연동" 섹션 (호스트, 포트, DB명, 기동 명령)│
+│                                                             │
+│ 3. docker-compose.yml                                       │
+│    └─ shared-infra 네트워크 연결, 환경���수 세팅              │
+│                                                             │
+│ 4. application.yml (또는 .env)                              │
+│    └─ spring.datasource.url, redis.host 등 실제 접속 값     │
+└─────────────────────────────────────────────────────────────┘
+        │
+        │  [런타임] PRIMARY_REPO 세션에서 dev-workspace가 Additional Directory로 연결
+        ▼
+┌─────────────────────────────────────────────────────────────┐
+│ 세션 중 인프라 변경이 필요할 때:                             │
+│                                                             │
+│ Claude가 dev-workspace/infra/registry.json을 직접 읽어서    │
+│ 현재 사용 가능한 서비스, 포트, DB 목록을 실시간으로 확인     │
+│                                                             │
+│ 새 DB가 필요하면:                                           │
+│ 1. registry.json에 database 항목 추가                       │
+│ 2. infra/init/ 에 SQL 스크립트 생성                         │
+│ 3. BE의 context.json + application.yml 업데이트             │
+│ 4. integrated-context.json 업데이트                         │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 6-1. registry.json에서 BE 접속 정보 결정
+
+`dev-workspace/infra/registry.json`을 읽어서 새 BE 프로젝트에 필요한 ��비스를 결정한다:
+
+```bash
+# 사용자에게 질문: "이 BE는 어떤 인프라가 필요하세요?"
+# 예: PostgreSQL, Redis
+```
+
+registry에 해당 프로젝트의 DB가 없으면 **새로 추가**:
+1. `registry.json`의 해당 서비스에 database 항목 추가
+2. `infra/init/postgres/` 또는 `infra/init/mariadb/`에 초기화 SQL 생성
+3. Docker Compose profile에 새 서비스 프로파일 추가
+
+### 6-2. BE 레포에 docker-compose.yml 생성
 
 소스: `templates/claude-config/docker-compose.be.template.yml`
+registry.json에서 읽은 접속 정보로 플레이스홀더 치환.
 
 - 자체 DB/Redis/OpenSearch 컨테이너 정의 **없음**
 - `networks.shared-infra.external: true`로 shared-local-infra 네트워크에 참여
-- environment에서 `mariadb:3306` / `postgres:5432` / `redis:6379` 등 공유 컨테이너 호스트명 사용
-- 프로젝트 스택에 맞게 DB 타입(MariaDB/PostgreSQL), 포트, 환경변수 조정
+- environment에 registry에서 읽은 호스트/포트/DB명/유저 정보 ��팅
 
-### 6-2. shared-local-infra에 DB 초기화 추가
+### 6-3. BE의 context.json에 인프라 정보 주입
 
-1. `dev-workspace/infra/init/mariadb/` 또는 `infra/init/postgres/`에 SQL 스크립트 추가:
-   ```sql
-   -- init/postgres/XX-${SERVICE_NAME}.sql
-   CREATE DATABASE IF NOT EXISTS ${DB_NAME};
-   CREATE USER IF NOT EXISTS '${DB_USER}' WITH PASSWORD '${DB_PASS}';
-   GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_USER};
-   ```
-2. `dev-workspace/.claude/context.json`의 `infraServices`에 새 consumer 추가
-3. Docker Compose profile에 새 서비스 프로파일 추가 (예: `--profile segan`)
+```json
+// BE의 .claude/context.json에 추가
+{
+  "infraDependencies": {
+    "source": "dev-workspace/infra/registry.json",
+    "postgres": {
+      "host": "postgres",
+      "port": 5432,
+      "database": "${DB_NAME}",
+      "user": "${DB_USER}",
+      "profile": "${SERVICE_NAME}"
+    },
+    "startCommand": "cd dev-workspace/infra && docker compose --profile ${SERVICE_NAME} up -d"
+  }
+}
+```
 
-### 6-3. BE 프로젝트 연동 정보 반영
+### 6-4. BE의 application.yml 생성/업데이트
 
-- BE 레포의 `CLAUDE.md`에 인프라 연결 정보 삽입 (be-conventions.md의 인프라 섹션)
-- BE 레포의 `application.yml` (또는 `.env`)에 shared-infra DB 접속 정보 설정
-- `integrated-context.json`의 `infraDependencies`에 DB/Cache 정보 추가
+```yaml
+# Spring Boot 예시
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${DB_NAME}
+    # Docker 네트워크 내��에서는 postgres:5432
+    # 로컬 IDE 실��� 시에는 localhost:5432 (포트 매핑)
+    username: ${DB_USER}
+    password: ${DB_PASS}
+```
 
-### 6-4. 개발 워크플로우
+### 6-5. integrated-context.json 업데이트
+
+PRIMARY_REPO의 `.claude/integrated-context.json`에 인프라 의존성 ��가:
+
+```json
+{
+  "infraDependencies": {
+    "databases": [
+      {
+        "type": "postgres",
+        "database": "${DB_NAME}",
+        "consumer": "${SERVICE_NAME}-be",
+        "profile": "${SERVICE_NAME}",
+        "registryRef": "dev-workspace/infra/registry.json"
+      }
+    ]
+  }
+}
+```
+
+### 6-6. 개발 워크플로우
 
 ```bash
 # 1. 인프라 먼저 기동 (dev-workspace/infra/ 에서)
 cd dev-workspace/infra
 docker compose --profile ${SERVICE_NAME} up -d
 
-# 2. BE 앱 실행 (IDE 또는 직접)
+# 2. BE 앱 실행 (IDE���서 직접 또는 Docker)
 cd ${SERVICE_NAME}-be
-./gradlew bootRun   # 또는 docker compose up -d
+./gradlew bootRun   # localhost:5432 로 접속
+# 또는
+docker compose up -d  # postgres:5432 로 접속 (Docker 네트워크)
 ```
 
 ---

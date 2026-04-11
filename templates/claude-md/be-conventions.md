@@ -31,11 +31,33 @@ domain/{module}/
 - `CustomResponse<T> { success, message, data, code? }`
 - API prefix: `/api/v1`
 
-### 인프라 연동
+### 로컬 인프라 연동 (shared-local-infra)
 
-- DB: `shared-local-infra`의 공유 컨테이너 사용 (port ${DB_PORT})
-- Database: `${DB_NAME}` / User: `${DB_USER}`
-- 로컬 개발 시 `docker compose --profile ${PROFILE} up -d` 로 인프라 기동
+> 이 프로젝트는 자체 DB/Cache 컨테이너를 띄우지 않는다.
+> `dev-workspace/infra/`의 공유 인프라를 사용한다.
+
+**접속 정보:**
+- DB: `${DB_TYPE}` / Host: `${DB_HOST}` / Port: `${DB_PORT}`
+- Database: `${DB_NAME}` / User: `${DB_USER}` / Password: `${DB_PASS}`
+${IF_REDIS: - Redis: `redis:6379`}
+${IF_OPENSEARCH: - OpenSearch: `opensearch:9200`}
+
+**인프라 기동 방법:**
+\`\`\`bash
+# dev-workspace/infra/ 디렉토리에서
+docker compose --profile ${PROFILE} up -d   # 이 프로젝트에 필요한 서비스만
+docker compose --profile db up -d           # DB 전체
+docker compose --profile all up -d          # 모든 인프라
+\`\`\`
+
+**인프라 레지스트리:** `dev-workspace/infra/registry.json`
+- 모든 공유 인프라 서비스의 Single Source of Truth
+- 새 DB/서비스가 필요하면 이 파일에 추가 -> init SQL 생성 -> docker-compose 반영
+
+**인프라 변경 시 규칙:**
+- `dev-workspace/infra/registry.json` 먼저 수정
+- 이 프로젝트의 `application.yml`/`.env` 동기화
+- `integrated-context.json`의 `infraDependencies` 업데이트
 ```
 
 ## 스택별 변형

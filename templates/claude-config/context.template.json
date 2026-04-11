@@ -22,5 +22,12 @@
   "directoryStructure": {
     "src/": {}
   },
+
+  "infraDependencies": {
+    "$comment": "BE 프로젝트에서만 사용. FE/기타 프로젝트에서는 이 섹션 제거",
+    "$source": "dev-workspace/infra/registry.json",
+    "services": {}
+  },
+
   "status": "initializing"
 }

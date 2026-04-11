@@ -1,0 +1,95 @@
+{
+  "$schema": "Shared local infrastructure registry — single source of truth",
+  "$usage": "프로젝트 초기화 시 이 파일을 읽어서 BE의 context.json, CLAUDE.md, application.yml, docker-compose.yml에 주입",
+
+  "network": {
+    "name": "shared-local-infra_default",
+    "description": "모든 BE 컨테이너가 참여하는 공유 Docker 네트워크"
+  },
+
+  "services": {
+    "mariadb": {
+      "image": "mariadb:11",
+      "container_name": "mariadb",
+      "port": 3306,
+      "root_password": "rootpass",
+      "profiles": ["db", "all"],
+      "volume": "shared-local-infra_mariadb-data",
+      "databases": {
+        "task_management": {
+          "user": "taskuser",
+          "password": "taskpass",
+          "consumer": "task-management-be",
+          "profiles": ["task-management"]
+        },
+        "manman_market": {
+          "user": "manman",
+          "password": "manman_dev",
+          "consumer": "manman-market-be",
+          "profiles": ["manman"]
+        },
+        "erabot": {
+          "user": "erabot",
+          "password": "erabot_dev",
+          "consumer": "erabot-ai",
+          "profiles": ["erabot"]
+        }
+      }
+    },
+
+    "postgres": {
+      "image": "postgres:16-alpine",
+      "container_name": "postgres",
+      "port": 5432,
+      "root_user": "postgres",
+      "root_password": "postgres",
+      "profiles": ["db", "all"],
+      "volume": "shared-local-infra_postgres-data",
+      "databases": {
+        "forensic": {
+          "user": "forensic",
+          "password": "forensic_dev",
+          "consumer": "cir-forensic-ai-be",
+          "profiles": ["forensic"]
+        },
+        "pentest": {
+          "user": "pentest",
+          "password": "pentest_dev",
+          "consumer": "cir-pentest-ai-be",
+          "profiles": ["pentest"]
+        }
+      }
+    },
+
+    "redis": {
+      "image": "redis:7-alpine",
+      "container_name": "redis",
+      "port": 6379,
+      "profiles": ["cache", "all"],
+      "volume": "shared-local-infra_redis-data"
+    },
+
+    "opensearch": {
+      "image": "opensearchproject/opensearch:2.17.0",
+      "container_name": "opensearch",
+      "port": 9200,
+      "profiles": ["search", "all"],
+      "volume": "shared-local-infra_opensearch-data"
+    },
+
+    "monitoring": {
+      "prometheus": { "port": 9090, "profiles": ["monitor", "all"] },
+      "grafana": { "port": 3001, "profiles": ["monitor", "all"] },
+      "loki": { "port": 3100, "profiles": ["monitor", "all"] },
+      "tempo": { "port": 3200, "profiles": ["monitor", "all"] }
+    }
+  },
+
+  "infraPath": "c:/Users/pc773/Documents/dev/personal/dev-workspace/infra",
+
+  "$howItWorks": {
+    "init_time": "PROJECT-INIT가 이 registry를 읽어서 BE의 context.json, CLAUDE.md, application.yml에 해당 서비스의 접속 정보를 주입",
+    "runtime": "PRIMARY_REPO 세션에서 dev-workspace를 Additional Directory로 연결하면, infra 변경 시 항상 최신 registry 참조 가능",
+    "new_db": "새 BE 프로젝트가 DB를 필요로 하면, 이 registry에 database 항목을 추가하고 init SQL도 함께 생성"
+  }
+}

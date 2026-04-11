@@ -1,17 +1,14 @@
--- Shared Local Infrastructure: PostgreSQL 초기화
--- docker-entrypoint-initdb.d에 마운트되어 첫 실행 시 자동 실행
+-- Shared Local Infrastructure: PostgreSQL — DB + 유저 생성만
+-- 테이블 DDL은 각 BE 프로젝트에서 Flyway 등으로 관리
 --
--- 각 BE 프로젝트별 DB + 유저 생성
--- 접속 정보는 .env.example 참조
+-- 새 프로젝트 추가 시: 여기에 CREATE USER/DATABASE 추가
+-- 또는 루트 계정(postgres)으로 직접 접속하여 수동 생성
 
--- cir-forensic-ai-be
 CREATE USER forensic WITH PASSWORD 'forensic_dev';
 CREATE DATABASE forensic OWNER forensic;
 
--- cir-pentest-ai-be
-CREATE USER pentest WITH PASSWORD 'pentest_dev';
-CREATE DATABASE pentest OWNER pentest;
+CREATE USER sentinel WITH PASSWORD 'sentinel_dev';
+CREATE DATABASE sentinel OWNER sentinel;
 
--- segan-be
 CREATE USER segan WITH PASSWORD 'segan_dev';
 CREATE DATABASE segan OWNER segan;

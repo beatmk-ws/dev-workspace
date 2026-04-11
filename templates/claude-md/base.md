@@ -29,42 +29,9 @@ ${REPO_TABLE}
 
 ${TECH_STACK_SECTION}
 
-## Rules
-
-### 새 세션 시작 시 (필수)
-> 새 세션이 시작되면 아래 파일들을 먼저 읽고 전체 컨텍스트를 파악한 후 작업을 시작한다.
-
-1. 이 파일 (`CLAUDE.md`)
-2. `.claude/context.json`, `.claude/plan.json`
-${IF_PRIMARY: 3. `.claude/integrated-context.json` (통합 컨텍스트)}
-${CROSS_REPO_READS}
-
-### 최우선 규칙 (Every Task Completion)
-1. **레지스트리 업데이트**: 변경사항 발생 시 `.claude/*.json` 즉시 반영
-${IF_PRIMARY: 2. **통합 컨텍스트 업데이트**: API/인프라/공유 타입 변경 시 `integrated-context.json` 갱신}
-3. **빌드 검증**: 변경된 프로젝트 빌드 확인 (`${BUILD_CMD}`)
-4. **커밋**: 각 작업 단위 완료 시 커밋
-
-### 절대 규칙
-- 동작하는 코드를 전체 다시 작성하지 않는다. Edit으로 필요한 부분만 수정
-- 전면 리팩토링은 사용자가 명시적으로 지시한 경우에만 허용
-- 변경은 항상 점진적으로. 한 번에 하나의 관심사만 수정
-- 보안 우선: 파라미터 검증 필수, 인젝션 방지
-
-### 컨벤션 자동 업데이트
-- 새 컴포넌트/모듈 추가 시 -> `.claude/context.json` 자동 업데이트
-- 작업 진행/완료 시 -> `.claude/plan.json` 자동 업데이트
-${IF_PRIMARY: - API/인프라 변경 시 -> `.claude/integrated-context.json` 자동 업데이트}
-- **사용자에게 물어보지 않고 자동으로 반영**
+${WORKFLOW_POLICIES}
 
 ${CONVENTIONS_SECTION}
-
-### 커밋 컨벤션
-- prefix: `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `infra:`
-- Co-Authored-By trailer 포함
-- 각 프로젝트 디렉토리에서 개별 커밋
-
-${GIT_BRANCHING_SECTION}
 
 ${AGENT_DIRECTIVES}
 ```
@@ -82,7 +49,6 @@ ${AGENT_DIRECTIVES}
 | `${REPO_TABLE}` | 멀티 레포 테이블 | `\| **FE** \| path \| React \| 대시보드 \|` |
 | `${TECH_STACK_SECTION}` | 스택별 컨벤션 (fe/be/infra) | 아래 참조 |
 | `${BUILD_CMD}` | 빌드 검증 명령어 | `npx vite build` |
+| `${WORKFLOW_POLICIES}` | 워크플로우 정책 전체 삽입 | `workflow-policies.md` 내용 (세션, Git, 작업완료, 컨텍스트 규칙) |
 | `${CONVENTIONS_SECTION}` | 코딩 스타일 (스택별 삽입) | `fe-conventions.md` 또는 `be-conventions.md` 내용 |
-| `${GIT_BRANCHING_SECTION}` | Git 브랜칭 전략 (선택) | main 보호 + feature branch 전략 |
-| `${CROSS_REPO_READS}` | 다른 레포의 CLAUDE.md 경로 | `N. \`path/CLAUDE.md\`` |
-| `${AGENT_DIRECTIVES}` | Agent Directives 전체 삽입 | `agent-directives.md` 내용 |
+| `${AGENT_DIRECTIVES}` | Agent Directives 전체 삽입 | `agent-directives.md` 내용 (기계적 제약) |

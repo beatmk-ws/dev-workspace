@@ -36,42 +36,98 @@ Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라를
 
 Docker Compose profiles로 필요한 서비스만 선택적 기동.
 
-## Rules
+## Session Lifecycle (세션 생명주기)
 
-### 새 세션 시작 시 (필수)
+### 세션 시작 시 (필수 -- 작업 전에 반드시 실행)
 
 1. 이 파일 (`CLAUDE.md`)
 2. `.claude/context.json`, `.claude/plan.json`
-3. 작업 대상에 따라:
+3. `git status`, `git log --oneline -5`로 마지막 작업 상태 확인
+4. `plan.json` 확인: 현재 진행 중인 phase와 task 파악
+5. 작업 대상에 따라:
    - 템플릿 작업: `templates/PROJECT-INIT.md` 읽기
    - 인프라 작업: `infra/docker-compose*.yml` 읽기
+6. 사용자에게 현재 상태 브리핑
+
+### Context Compact 발생 시
+
+1. 작업 중이던 파일을 re-read (편집 전 반드시)
+2. `.claude/*.json` 파일들이 최신 상태인지 확인
+3. 현재 진행 중인 task의 상태를 재확인
+
+## Git Workflow
+
+### 브랜칭 전략
+
+> **main 브랜치는 릴리즈 전용. 직접 커밋 절대 금지.**
+
+- **main**: 사용자가 릴리즈 시점을 결정하면 그때만 `--no-ff` 머지
+- **feature/{phase}-{description}**: 모든 개발은 feature 브랜치에서 수행
+
+### 커밋 정책
+
+매 작업 단위(task) 완료 시 즉시 커밋 + 푸시:
+- prefix: `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `infra:`
+- 하나의 커밋에 하나의 관심사만 포함
+- Co-Authored-By trailer 포함
+- 커밋 후 반드시 push
+
+### 릴리즈 정책
+
+릴리즈는 사용자가 명시적으로 지시한 경우에만:
+1. feature 브랜치 커밋/푸시 완료 확인
+2. `git merge --no-ff` 로 main에 머지
+3. 시맨틱 버전 태그 (`v{major}.{minor}.{patch}`)
+4. `plan.json` phase를 `"status": "completed"` + `"releaseTag"` 업데이트
+
+## Task Completion (작업 완료 규칙)
+
+매 작업 완료 시 반드시:
+1. 컨텍스트 업데이트: `.claude/context.json` (구조 변경 시)
+2. 플랜 업데이트: `.claude/plan.json` (task 상태 변경)
+3. 커밋 + 푸시
+4. `git status` 확인 -- unstaged/untracked 파일이 없는 상태
+
+아래 상황에서는 절대 "완료"로 보고하지 않는다:
+- `.claude/*.json`이 변경사항을 반영하지 않은 상태
+- 커밋/푸시가 완료되지 않은 상태
+
+## Code Change Policy
+
+### 절대 규칙
+
+- 동작하는 코드를 전체 다시 작성하지 않는다. Edit으로 필요한 부분만 수정
+- 전면 리팩토링은 사용자가 명시적으로 지시한 경우에만 허용
+- 변경은 항상 점진적으로. 한 번에 하나의 관심사만 수정
+- 보안 우선: 파라미터 검증 필수, 인젝션 방지
+- 템플릿 변경 시 기존 프로젝트에 자동 적용하지 않는다 (사용자 지시 시에만)
+- 인프라 변경 시 영향받는 BE 프로젝트 목록을 반드시 안내
+
+### 컨벤션 자동 업데이트 (물어보지 않고 실행)
+
+| 이벤트 | 업데이트 대상 |
+|--------|-------------|
+| 새 템플릿 파일 추가 | `context.json` |
+| task 시작/완료 | `plan.json` |
+| 인프라 서비스 추가 | `context.json` (infraServices) |
 
 ### 프로젝트 초기화 요청 시
 
 사용자가 "XX 프로젝트를 초기화해줘"라고 하면:
 1. `templates/PROJECT-INIT.md`의 섹션 0(사용자 입력)을 확인
 2. 누락된 정보가 있으면 질문
-3. 섹션 1~6을 순서대로 실행
-4. Agent Directives는 `templates/claude-md/agent-directives.md`에서 가져옴
-5. 스택별 컨벤션은 `templates/claude-md/`의 해당 파일에서 가져옴
-6. `.claude/settings.local.json` 자동 생성 + `.gitignore` 업데이트
+3. MODE 판별: 레포가 이미 존재하면 `claude-only`, 아니면 `full`
+4. 해당 MODE의 섹션을 순서대로 실행
+5. Workflow Policies는 `templates/claude-md/workflow-policies.md`에서 가져옴
+6. Agent Directives는 `templates/claude-md/agent-directives.md`에서 가져옴
+7. 스택별 컨벤션은 `templates/claude-md/`의 해당 파일에서 가져옴
+8. `.claude/settings.local.json` 자동 생성 + `.gitignore` 업데이트
 
 ### 인프라 작업 시
 
 1. 새 BE 프로젝트가 DB를 필요로 하면 `infra/init/` 에 초기화 스크립트 추가
 2. `.claude/context.json`의 `infraServices` 업데이트
 3. 해당 BE 프로젝트의 `CLAUDE.md`에 인프라 연결 정보 반영
-
-### 절대 규칙
-
-- 동작하는 코드를 전체 다시 작성하지 않는다. Edit으로 필요한 부분만 수정
-- 템플릿 변경 시 기존 프로젝트에 자동 적용하지 않는다 (사용자 지시 시에만)
-- 인프라 변경 시 영향받는 BE 프로젝트 목록을 반드시 안내
-
-### 커밋 컨벤션
-
-- prefix: `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `infra:`
-- Co-Authored-By trailer 포함
 
 ## Agent Directives: Mechanical Overrides
 

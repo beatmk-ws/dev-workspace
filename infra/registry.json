@@ -103,11 +103,11 @@
         "electron": { "note": "데스크톱 앱이므로 프록시 불필요" }
       },
       "erabot": {
-        "dashboard": { "domain": "erabot.local",     "port": 5176 },
+        "dashboard": { "domain": "erabot.local",     "port": 3000 },
         "ai":        { "domain": "erabot-api.local",  "port": 4000 }
       },
       "cir-forensic-ai": {
-        "dashboard": { "domain": "forensic.local",     "port": 3000 },
+        "dashboard": { "domain": "forensic.local",     "port": 3001 },
         "be":        { "domain": "forensic-api.local",  "port": 8083 }
       },
       "cir-pentest-ai": {

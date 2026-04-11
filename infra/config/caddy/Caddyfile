@@ -1,10 +1,7 @@
 # Shared Local Infrastructure — Caddy Reverse Proxy
-# dev-workspace가 이 파일과 Caddy 컨테이너를 관리
-# 각 프로젝트 초기화 시 아래에 라우팅 블록 추가
-#
-# 도메인/포트 정보는 각 프로젝트의 .claude/context.json에 기록
-# 새 프로젝트 추가 시: 이 파일에 블록 추가 + hosts 파일 업데이트
-# 변경 후: docker compose restart caddy
+# 각 프로젝트의 고유 포트는 application-local.yml / vite.config에서 설정
+# 포트 변경 시: 이 파일 수정 → docker compose restart caddy
+# 도메인 추가 시: 이 파일 수정 → setup-hosts.sh 재실행 (관리자)
 
 # ── manman-market ──────────────────────────────
 http://manman.local {
@@ -30,7 +27,7 @@ http://segan-api.local {
 
 # ── erabot ─────────────────────────────────────
 http://erabot.local {
-	reverse_proxy host.docker.internal:5176
+	reverse_proxy host.docker.internal:3000
 }
 
 http://erabot-api.local {
@@ -39,7 +36,7 @@ http://erabot-api.local {
 
 # ── cir-forensic-ai ────────────────────────────
 http://forensic.local {
-	reverse_proxy host.docker.internal:3000
+	reverse_proxy host.docker.internal:3001
 }
 
 http://forensic-api.local {

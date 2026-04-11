@@ -190,10 +190,10 @@ dev-workspace/infra/registry.json   <-- Single Source of Truth (전체 인프라
 │ 현재 사용 가능한 서비스, 포트, DB 목록을 실시간으로 확인     │
 │                                                             │
 │ 새 DB가 필요하면:                                           │
-│ 1. registry.json에 database 항목 추가                       │
-│ 2. infra/init/ 에 SQL 스크립트 생성                         │
-│ 3. BE의 context.json + application.yml 업데이트             │
-│ 4. integrated-context.json 업데이트                         │
+│ 1. registry.json databases에 정보 추가 (참고용)             │
+│ 2. BE docker-compose에 db-init 프로파일 작성                │
+│ 3. dev-workspace .env.example에서 root 정보 복사            │
+│ 4. BE의 context.json + application.yml 업데이트             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -207,18 +207,22 @@ dev-workspace/infra/registry.json   <-- Single Source of Truth (전체 인프라
 ```
 
 registry에 해당 프로젝트의 DB가 없으면 **새로 추가**:
-1. `registry.json`의 해당 서비스에 database 항목 추가
-2. `infra/init/postgres/` 또는 `infra/init/mariadb/`에 초기화 SQL 생성
-3. Docker Compose profile에 새 서비스 프로파일 추가
+1. `registry.json`의 해당 서비스에 database 항목 추가 (참고/문서 용도)
+2. BE 프로젝트의 docker-compose.yml에 `db-init` 프로파일 작성 (root로 접속하여 자기 DB+유저 생성)
+3. `dev-workspace/infra/.env.example`에서 root 접속 정보 복사
+
+**원칙**: dev-workspace는 컨테이너 + root 계정만 관리. DB/유저/테이블은 각 BE 프로젝트 책임.
 
 ### 6-2. BE 레포에 docker-compose.yml 생성
 
-소스: `templates/claude-config/docker-compose.be.template.yml`
-registry.json에서 읽은 접속 정보로 플레이스홀더 치환.
+BE 레포의 docker-compose.yml에 두 가지 프로파일:
 
-- 자체 DB/Redis/OpenSearch 컨테이너 정의 **없음**
-- `networks.shared-infra.external: true`로 shared-local-infra 네트워크에 참여
-- environment에 registry에서 읽은 호스트/포트/DB명/유저 정보 ��팅
+1. **db-init** 프로파일: root 계정으로 접속하여 자기 DB + 유저 생성
+   - root 접속 정보는 `dev-workspace/infra/.env.example`에서 복사
+2. **app** 프로파일: BE 앱 컨테이너 (필요 시)
+
+- 자체 DB/Redis/OpenSearch 컨테이너 정의 **없음** (shared-infra 사용)
+- 로컬 IDE 실행 시 `localhost:{port}`로 접속 (포트 매핑)
 
 ### 6-3. BE의 context.json에 인프라 정보 주입
 

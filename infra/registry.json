@@ -89,6 +89,38 @@
     }
   },
 
+  "routing": {
+    "proxy": "Caddy (port 80)",
+    "projects": {
+      "manman-market": {
+        "fe":    { "domain": "manman.local",       "port": 5174 },
+        "admin": { "domain": "manman-admin.local",  "port": 5175 },
+        "be":    { "domain": "manman-api.local",     "port": 8081 }
+      },
+      "segan": {
+        "fe":       { "domain": "segan.local",       "port": 5173 },
+        "be":       { "domain": "segan-api.local",    "port": 8082 },
+        "electron": { "note": "데스크톱 앱이므로 프록시 불필요" }
+      },
+      "erabot": {
+        "dashboard": { "domain": "erabot.local",     "port": 5176 },
+        "ai":        { "domain": "erabot-api.local",  "port": 4000 }
+      },
+      "cir-forensic-ai": {
+        "dashboard": { "domain": "forensic.local",     "port": 3000 },
+        "be":        { "domain": "forensic-api.local",  "port": 8083 }
+      },
+      "cir-pentest-ai": {
+        "dashboard": { "domain": "pentest.local",      "port": 3100 },
+        "be":        { "domain": "pentest-api.local",   "port": 8084 }
+      },
+      "task-management": {
+        "dashboard": { "domain": "taskman.local",       "port": 5177 },
+        "be":        { "domain": "taskman-api.local",    "port": 8085 }
+      }
+    }
+  },
+
   "infraPath": "c:/Users/pc773/Documents/dev/personal/dev-workspace/infra",
 
   "$howItWorks": {
@@ -96,6 +128,8 @@
     "init_flow": "1) dev-workspace: docker compose --profile db up → MariaDB/PostgreSQL 기동 (root만). 2) 각 BE: docker compose --profile init up → root로 접속하여 자기 DB+유저 생성. 3) BE 앱: 전용 유저로 접속, Flyway가 테이블 관리",
     "new_project": "새 BE 프로젝트가 DB 필요 시: 1) registry.json databases에 정보 추가 (참고용). 2) BE 프로젝트 docker-compose에 db-init 프로파일 작성. 3) BE application.yml에 접속 정보 설정",
     "root_password": "MARIADB_ROOT_PASSWORD는 dev-workspace .env에서 관리. BE 프로젝트는 docker-compose에서 ${MARIADB_ROOT_PASSWORD:-erabot_root}로 참조",
-    "databases_in_registry": "registry의 databases 항목은 참고/문서 용도. 실제 init은 각 BE 프로젝트가 수행"
+    "databases_in_registry": "registry의 databases 항목은 참고/문서 용도. 실제 init은 각 BE 프로젝트가 수행",
+    "routing_layer": "dev-workspace가 Caddy 컨테이너 + Caddyfile을 관리. 프로젝트 초기화 시 Caddyfile에 라우팅 블록 추가 + 각 프로젝트 context.json에 도메인/포트 기록",
+    "routing_flow": "1) dev-workspace: docker compose --profile proxy up → Caddy 기동. 2) 프로젝트 초기화 시 Caddyfile에 블록 추가 + registry.json routing에 정보 추가 + 프로젝트 context.json에 localDomain 기록. 3) scripts/setup-hosts.sh로 Windows hosts 업데이트. 4) FE .env에 API URL을 도메인으로 설정 (예: VITE_API_BASE_URL=http://manman-api.local)"
   }
 }

@@ -1,14 +1,7 @@
--- Shared Local Infrastructure: PostgreSQL — DB + 유저 생성만
--- 테이블 DDL은 각 BE 프로젝트에서 Flyway 등으로 관리
+-- Shared Local Infrastructure: PostgreSQL
+-- 이 파일은 컨테이너 초기화 시 실행됩니다.
+-- root 계정(postgres)은 docker-compose.yml의 POSTGRES_USER/PASSWORD로 자동 생성됩니다.
 --
--- 새 프로젝트 추가 시: 여기에 CREATE USER/DATABASE 추가
--- 또는 루트 계정(postgres)으로 직접 접속하여 수동 생성
-
-CREATE USER forensic WITH PASSWORD 'forensic_dev';
-CREATE DATABASE forensic OWNER forensic;
-
-CREATE USER sentinel WITH PASSWORD 'sentinel_dev';
-CREATE DATABASE sentinel OWNER sentinel;
-
-CREATE USER segan WITH PASSWORD 'segan_dev';
-CREATE DATABASE segan OWNER segan;
+-- 프로젝트별 DB/유저 생성은 각 BE 프로젝트 책임:
+--   각 BE의 docker-compose.yml에 db-init 프로파일로 관리
+--   root 접속 정보는 dev-workspace/infra/.env.example 참조

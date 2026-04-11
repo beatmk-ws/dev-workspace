@@ -1,0 +1,65 @@
+# Shared Local Infrastructure — Caddy Reverse Proxy
+# dev-workspace가 이 파일과 Caddy 컨테이너를 관리
+# 각 프로젝트 초기화 시 아래에 라우팅 블록 추가
+#
+# 도메인/포트 정보는 각 프로젝트의 .claude/context.json에 기록
+# 새 프로젝트 추가 시: 이 파일에 블록 추가 + hosts 파일 업데이트
+# 변경 후: docker compose restart caddy
+
+# ── manman-market ──────────────────────────────
+http://manman.local {
+	reverse_proxy host.docker.internal:5174
+}
+
+http://manman-admin.local {
+	reverse_proxy host.docker.internal:5175
+}
+
+http://manman-api.local {
+	reverse_proxy host.docker.internal:8081
+}
+
+# ── segan ──────────────────────────────────────
+http://segan.local {
+	reverse_proxy host.docker.internal:5173
+}
+
+http://segan-api.local {
+	reverse_proxy host.docker.internal:8082
+}
+
+# ── erabot ─────────────────────────────────────
+http://erabot.local {
+	reverse_proxy host.docker.internal:5176
+}
+
+http://erabot-api.local {
+	reverse_proxy host.docker.internal:4000
+}
+
+# ── cir-forensic-ai ────────────────────────────
+http://forensic.local {
+	reverse_proxy host.docker.internal:3000
+}
+
+http://forensic-api.local {
+	reverse_proxy host.docker.internal:8083
+}
+
+# ── cir-pentest-ai ─────────────────────────────
+http://pentest.local {
+	reverse_proxy host.docker.internal:3100
+}
+
+http://pentest-api.local {
+	reverse_proxy host.docker.internal:8084
+}
+
+# ── task-management ────────────────────────────
+http://taskman.local {
+	reverse_proxy host.docker.internal:5177
+}
+
+http://taskman-api.local {
+	reverse_proxy host.docker.internal:8085
+}

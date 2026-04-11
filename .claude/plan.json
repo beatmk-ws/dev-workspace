@@ -1,10 +1,11 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "lastUpdated": "2026-04-11",
   "phases": {
     "phase-1-templates": {
       "status": "completed",
       "description": "Claude Code 프로젝트 초기화 템플릿 체계 구축 + 하네스 엔지니어링",
+      "releaseTag": "v0.2.0",
       "tasks": {
         "project-init-context": { "status": "completed", "description": "PROJECT-INIT.md 메인 초기화 컨텍스트 파일" },
         "agent-directives": { "status": "completed", "description": "Agent Directives 프롬프트 엔지니어링 템플릿" },
@@ -16,14 +17,16 @@
       }
     },
     "phase-2-shared-infra": {
-      "status": "in-progress",
+      "status": "completed",
       "description": "공유 로컬 Docker 인프라 구축 (MariaDB, PostgreSQL, Redis, OpenSearch)",
+      "releaseTag": "v0.2.0",
       "tasks": {
-        "docker-compose": { "status": "in-progress", "description": "profiles 기반 docker-compose.yml 작성" },
-        "env-management": { "status": "pending", "description": ".env + .env.example로 접속 정보 관리 (.env는 gitignore)" },
-        "init-scripts": { "status": "pending", "description": "DB/유저 초기화 SQL 스크립트 (MariaDB, PostgreSQL)" },
-        "startup-scripts": { "status": "pending", "description": "start.sh / stop.sh / status.sh 유틸리티" },
-        "update-gitignore": { "status": "pending", "description": ".gitignore에 .env 추가" }
+        "docker-compose": { "status": "completed", "description": "profiles 기반 docker-compose.yml (MariaDB 11.4, PostgreSQL 16, Redis 7, OpenSearch 2.17)" },
+        "env-management": { "status": "completed", "description": ".env + .env.example로 접속 정보 관리 (.env는 gitignore)" },
+        "init-scripts": { "status": "completed", "description": "DB/유저 초기화 SQL (테이블 DDL은 각 프로젝트에서 관리)" },
+        "startup-scripts": { "status": "completed", "description": "start.sh / stop.sh / status.sh 유틸리티" },
+        "update-gitignore": { "status": "completed", "description": ".gitignore에 infra/.env 추가" },
+        "migrate-containers": { "status": "completed", "description": "기존 프로젝트별 컨테이너 → shared infra 전환, 볼륨/이미지/캐시 정리" }
       }
     }
   }

@@ -110,6 +110,7 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 | 새 템플릿 파일 추가 | `context.json` |
 | task 시작/완료 | `plan.json` |
 | 인프라 서비스 추가 | `context.json` (infraServices) |
+| 새 로컬 도메인 추가 | Caddyfile + `registry.json` (routing) + 사용자에게 `setup-hosts.sh` 실행 안내 |
 
 ### 프로젝트 초기화 요청 시
 
@@ -122,12 +123,39 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 6. Agent Directives는 `templates/claude-md/agent-directives.md`에서 가져옴
 7. 스택별 컨벤션은 `templates/claude-md/`의 해당 파일에서 가져옴
 8. `.claude/settings.local.json` 자동 생성 + `.gitignore` 업데이트
+9. `.claude/hooks/check-git-branch.sh` + `settings.json` hooks 설정
+10. 로컬 도메인 라우팅: Caddyfile에 블록 추가 + `registry.json` routing에 등록 + 프로젝트 `context.json`에 `localRouting` 기록
+11. BE 프로젝트: `infraDependencies` (root 접속 정보 참조 + db-init 프로파일 안내)
+12. **사용자에게 안내**: `setup-hosts.sh` 실행 필요 (관리자 권한, Caddyfile에 도메인 추가될 때마다)
 
-### 인프라 작업 시
+### 인프라 작업 시 (원칙)
 
-1. 새 BE 프로젝트가 DB를 필요로 하면 `infra/init/` 에 초기화 스크립트 추가
-2. `.claude/context.json`의 `infraServices` 업데이트
-3. 해당 BE 프로젝트의 `CLAUDE.md`에 인프라 연결 정보 반영
+**dev-workspace 관리 범위:**
+- 컨테이너 자체 (docker-compose.yml) + root 계정 (.env)
+- Caddy 리버스 프록시 컨테이너 + Caddyfile
+- `registry.json` (참고/문서 용도)
+
+**각 BE 프로젝트 관리 범위:**
+- 자기 DB + 유저 생성 (docker-compose db-init 프로파일)
+- 테이블 DDL (Flyway 등)
+- `application-local.yml` / `.env` 접속 정보
+- OpenSearch 인덱스/템플릿
+
+**새 프로젝트에 인프라 연동 시:**
+1. `registry.json`의 databases/routing에 정보 추가 (참고용)
+2. Caddyfile에 도메인 블록 추가
+3. BE 프로젝트에 db-init 프로파일 작성 안내
+4. `.env.example`에서 root 접속 정보 복사 안내
+5. **사용자에게 `setup-hosts.sh` 재실행 안내** (새 도메인 추가 시)
+
+### hosts 파일 업데이트 (수동, 관리자 권한)
+
+Caddyfile에 새 도메인이 추가될 때마다 Windows hosts 파일 업데이트 필요:
+```bash
+# Git Bash (관리자) 또는 PowerShell (관리자):
+cd dev-workspace/infra && bash scripts/setup-hosts.sh
+```
+스크립트가 Caddyfile에서 도메인을 자동 추출하고 hosts 파일의 기존 블록을 교체한다.
 
 ## Agent Directives: Mechanical Overrides
 

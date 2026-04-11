@@ -14,17 +14,18 @@ SERVICE_NAME: ""           # 서비스명 (예: segan, forensic-ai, my-saas)
 GITHUB_ORG: ""             # GitHub org 또는 username (기본: leeseunghyeon-eralish)
 BASE_DIR: ""               # 로컬 작업 디렉토리 (기본: c:/Users/pc773/Documents/dev/personal)
 PRIMARY_REPO: ""           # 메인 채팅 세션 프로젝트 (보통 FE, 예: segan-fe)
-REPOS: []                  # 생성할 레포 목록 (예: [segan-fe, segan-be, segan-electron])
+REPOS: []                  # 대상 레포 목록 (예: [segan-fe, segan-be, segan-electron])
 REPO_STACKS: {}            # 각 레포의 스택 (예: { segan-fe: "React+Vite+TS", segan-be: "Kotlin+Spring" })
 REPO_TYPES: {}             # 각 레포의 타입 (예: { segan-fe: "fe", segan-be: "be" })
 DESCRIPTION: ""            # 서비스 한줄 설명
+MODE: "full"               # "full" = 레포 생성부터, "claude-only" = 기존 레포에 Claude 설정만 추가
 ```
 
 ---
 
-## 1. GitHub 레포지토리 생성
+## 1. GitHub 레포지토리 생성/확인
 
-각 REPO에 대해 `gh` CLI로 private repo를 생성하고 로컬에 clone.
+### MODE: "full" -- 새 레포 생성
 
 ```bash
 for repo in ${REPOS[@]}; do
@@ -36,6 +37,30 @@ for repo in ${REPOS[@]}; do
   git push -u origin main
 done
 ```
+
+### MODE: "claude-only" -- 기존 레포에 Claude Code 설정 추가
+
+레포가 이미 존재하는 경우. gh 생성을 건너뛰고 섹션 2~6만 실행한다.
+
+```bash
+# 각 레포가 로컬에 존재하는지 확인
+for repo in ${REPOS[@]}; do
+  if [ ! -d "${BASE_DIR}/${repo}" ]; then
+    echo "ERROR: ${BASE_DIR}/${repo} not found. Clone first or switch to MODE=full"
+    exit 1
+  fi
+  # 이미 .claude/가 있으면 백업 후 덮어쓰기
+  if [ -d "${BASE_DIR}/${repo}/.claude" ]; then
+    echo "WARN: ${repo}/.claude/ already exists -- will merge (not overwrite existing files)"
+  fi
+done
+```
+
+**주의사항 (claude-only 모드)**:
+- 기존 `.claude/settings.json`이 있으면 보존 (프로젝트별 allow 설정이 있을 수 있음)
+- 기존 `CLAUDE.md`가 있으면 사용자에게 덮어쓸지 확인
+- 기존 `.gitignore`는 머지 (누락된 항목만 추가)
+- 기존 코드, 디렉토리 구조, 커밋 히스토리는 절대 건드리지 않음
 
 ---
 
@@ -169,6 +194,8 @@ cd ${SERVICE_NAME}-be
 
 ## 7. 실행 체크리스트
 
+### MODE: full (새 프로젝트)
+
 - [ ] 각 레포에 GitHub repo 생성 완료
 - [ ] 각 레포에 `.claude/` 디렉토리 생성 (settings.json, settings.local.json, context.json, plan.json, references.json)
 - [ ] PRIMARY_REPO에 `.claude/integrated-context.json` 생성
@@ -181,9 +208,28 @@ cd ${SERVICE_NAME}-be
 - [ ] 각 레포에서 initial commit + push
 - [ ] `dev-workspace/.claude/context.json`의 `relatedProjects` 업데이트
 
+### MODE: claude-only (기존 레포에 Claude 설정 추가)
+
+- [ ] 각 레포 로컬 존재 확인
+- [ ] 기존 `.claude/` 존재 여부 확인 (있으면 머지, 없으면 새로 생성)
+- [ ] `.claude/settings.local.json` 생성 (기존 있으면 보존)
+- [ ] `.claude/context.json` 생성 (기존 코드 구조를 분석하여 directoryStructure 채움)
+- [ ] `.claude/plan.json` 생성
+- [ ] `.claude/references.json` 생성
+- [ ] PRIMARY_REPO에 `.claude/integrated-context.json` 생성
+- [ ] `.gitignore`에 Claude 관련 항목 머지 (누락된 것만 추가)
+- [ ] 기존 `CLAUDE.md` 존재 여부 확인 -> 없으면 생성, 있으면 사용자에게 덮어쓸지 확인
+- [ ] `CLAUDE.md` 생성 시 **기존 코드를 분석**하여 스택/컨벤션/디렉토리 구조를 자동 감지
+- [ ] PRIMARY_REPO에 Additional Directory 설정
+- [ ] BE 레포의 docker-compose.yml 확인 -> 자체 DB 컨테이너가 있으면 shared-infra 마이그레이션 안내
+- [ ] 각 레포에서 Claude 설정 커밋 (`chore: add claude code project configuration`)
+- [ ] `dev-workspace/.claude/context.json`의 `relatedProjects` 업데이트
+
 ---
 
 ## 8. 예시
+
+### 예시 A: 완전 새 프로젝트 (MODE: full)
 
 > "segan 프로젝트를 초기화해줘:
 > - 레포: [segan-fe, segan-be, segan-electron]
@@ -191,4 +237,13 @@ cd ${SERVICE_NAME}-be
 > - PRIMARY: segan-fe
 > - 설명: 뮤지컬/연극 관람 기록 소셜 플랫폼"
 
--> 섹션 1~7 자동 실행, 3개 레포 모두 일관된 Claude Code 구조로 셋업.
+-> 섹션 1~7 전체 실행, 3개 레포 모두 gh 생성 + Claude Code 구조 셋업.
+
+### 예시 B: 기존 레포에 Claude 설정 추가 (MODE: claude-only)
+
+> "segan 프로젝트에 Claude Code 설정을 추가해줘:
+> - 레포: [segan-fe, segan-be, segan-electron] (이미 존재)
+> - PRIMARY: segan-fe
+> - 설명: 뮤지컬/연극 관람 기록 소셜 플랫폼"
+
+-> 섹션 1 스킵, 기존 코드를 분석하여 context.json 자동 채움, 섹션 2~7 실행.

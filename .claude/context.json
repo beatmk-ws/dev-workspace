@@ -33,7 +33,7 @@
   },
   "relatedProjects": {
     "personal": [
-      "segan-fe", "segan-be", "segan-electron",
+      "segan-fe", "segan-be", "segan-program",
       "task-management-be", "task-management-dashboard",
       "manman-market-fe", "manman-market-be", "manman-market-admin", "manman-market-program",
       "erabot-ai", "erabot-dashboard"

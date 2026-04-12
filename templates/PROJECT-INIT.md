@@ -14,7 +14,7 @@ SERVICE_NAME: ""           # 서비스명 (예: segan, forensic-ai, my-saas)
 GITHUB_ORG: ""             # GitHub org 또는 username (기본: leeseunghyeon-eralish)
 BASE_DIR: ""               # 로컬 작업 디렉토리 (기본: c:/Users/pc773/Documents/dev/personal)
 PRIMARY_REPO: ""           # 메인 채팅 세션 프로젝트 (보통 FE, 예: segan-fe)
-REPOS: []                  # 대상 레포 목록 (예: [segan-fe, segan-be, segan-electron])
+REPOS: []                  # 대상 레포 목록 (예: [segan-fe, segan-be, segan-program])
 REPO_STACKS: {}            # 각 레포의 스택 (예: { segan-fe: "React+Vite+TS", segan-be: "Kotlin+Spring" })
 REPO_TYPES: {}             # 각 레포의 타입 (예: { segan-fe: "fe", segan-be: "be" })
 DESCRIPTION: ""            # 서비스 한줄 설명
@@ -336,8 +336,8 @@ docker compose up -d  # postgres:5432 로 접속 (Docker 네트워크)
 ### 예시 A: 완전 새 프로젝트 (MODE: full)
 
 > "segan 프로젝트를 초기화해줘:
-> - 레포: [segan-fe, segan-be, segan-electron]
-> - 스택: { segan-fe: React+Vite+TS+Jotai, segan-be: Kotlin+Spring, segan-electron: Electron+React }
+> - 레포: [segan-fe, segan-be, segan-program]
+> - 스택: { segan-fe: React+Vite+TS+Jotai, segan-be: Kotlin+Spring, segan-program: Tauri+React }
 > - PRIMARY: segan-fe
 > - 설명: 뮤지컬/연극 관람 기록 소셜 플랫폼"
 
@@ -346,7 +346,7 @@ docker compose up -d  # postgres:5432 로 접속 (Docker 네트워크)
 ### 예시 B: 기존 레포에 Claude 설정 추가 (MODE: claude-only)
 
 > "segan 프로젝트에 Claude Code 설정을 추가해줘:
-> - 레포: [segan-fe, segan-be, segan-electron] (이미 존재)
+> - 레포: [segan-fe, segan-be, segan-program] (이미 존재)
 > - PRIMARY: segan-fe
 > - 설명: 뮤지컬/연극 관람 기록 소셜 플랫폼"
 

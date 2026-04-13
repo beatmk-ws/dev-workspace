@@ -122,37 +122,38 @@
     "portStrategy": "인프라 서비스는 기본 포트 유지, 자체 개발 FE/BE가 양보. FE: 5173-5179, BE: 8081-8089",
     "projects": {
       "infra": {
-        "grafana":  { "domain": "grafana.local",   "port": 3000 },
-        "keycloak": { "domain": "keycloak.local",   "port": 8180 }
+        "grafana":  { "domain": "grafana.localhost",   "port": 3000 },
+        "keycloak": { "domain": "keycloak.localhost",   "port": 8180 }
       },
       "manman-market": {
-        "fe":    { "domain": "manman.local",       "port": 5174 },
-        "admin": { "domain": "manman-admin.local",  "port": 5175 },
-        "be":    { "domain": "manman-api.local",     "port": 8081 }
+        "fe":    { "domain": "manman.localhost",       "port": 5174 },
+        "admin": { "domain": "manman-admin.localhost",  "port": 5175 },
+        "be":    { "domain": "manman-api.localhost",     "port": 8081 }
       },
       "segan": {
-        "fe":       { "domain": "segan.local",       "port": 5173 },
-        "be":       { "domain": "segan-api.local",    "port": 8082 },
+        "fe":       { "domain": "segan.localhost",       "port": 5173 },
+        "be":       { "domain": "segan-api.localhost",    "port": 8082 },
         "program":  { "note": "데스크톱 앱이므로 프록시 불필요" }
       },
       "erabot": {
-        "dashboard": { "domain": "erabot.local",     "port": 5176 },
-        "ai":        { "domain": "erabot-api.local",  "port": 4000 }
+        "dashboard": { "domain": "erabot.localhost",     "port": 5176 },
+        "ai":        { "domain": "erabot-api.localhost",  "port": 4000 }
       },
       "moltbot": {
-        "ai":        { "domain": "moltbot-api.local",  "port": 4001 }
+        "ai":        { "domain": "moltbot-api.localhost",  "port": 4001 }
       },
       "cir-forensic-ai": {
-        "dashboard": { "domain": "forensic.local",     "port": 5178 },
-        "be":        { "domain": "forensic-api.local",  "port": 8083 }
+        "dashboard": { "domain": "forensic.localhost",     "port": 5178 },
+        "be":        { "domain": "forensic-api.localhost",  "port": 8083 }
       },
       "cir-pentest-ai": {
-        "dashboard": { "domain": "pentest.local",      "port": 5179 },
-        "be":        { "domain": "pentest-api.local",   "port": 8084 }
+        "dashboard": { "domain": "pentest.localhost",          "port": 5179 },
+        "be":        { "domain": "pentest-api.localhost",       "port": 8084 },
+        "scanner":   { "domain": "pentest-scanner.localhost",   "port": 3001 }
       },
       "task-management": {
-        "dashboard": { "domain": "taskman.local",       "port": 5177 },
-        "be":        { "domain": "taskman-api.local",    "port": 8085 }
+        "dashboard": { "domain": "taskman.localhost",       "port": 5177 },
+        "be":        { "domain": "taskman-api.localhost",    "port": 8085 }
       }
     }
   },

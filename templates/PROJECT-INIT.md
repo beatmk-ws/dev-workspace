@@ -12,7 +12,7 @@
 ```yaml
 SERVICE_NAME: ""           # 서비스명 (예: segan, forensic-ai, my-saas)
 GITHUB_ORG: ""             # GitHub org 또는 username (기본: leeseunghyeon-eralish)
-BASE_DIR: ""               # 로컬 작업 디렉토리 (기본: c:/Users/pc773/Documents/dev/personal)
+BASE_DIR: ""               # 로컬 작업 디렉토리 (기본: ~/Documents/dev/personal)
 PRIMARY_REPO: ""           # 메인 채팅 세션 프로젝트 (보통 FE, 예: segan-fe)
 REPOS: []                  # 대상 레포 목록 (예: [segan-fe, segan-be, segan-program])
 REPO_STACKS: {}            # 각 레포의 스택 (예: { segan-fe: "React+Vite+TS", segan-be: "Kotlin+Spring" })

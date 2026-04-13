@@ -1,6 +1,6 @@
 {
-  "version": "0.3.0",
-  "lastUpdated": "2026-04-11",
+  "version": "0.4.0",
+  "lastUpdated": "2026-04-13",
   "phases": {
     "phase-1-templates": {
       "status": "completed",
@@ -22,6 +22,20 @@
         "hosts-script": { "status": "completed", "description": "setup-hosts.sh — Windows hosts 파일 자동 업데이트" },
         "db-init-separation": { "status": "completed", "description": "init SQL에서 프로젝트별 CREATE 제거, 각 BE의 db-init 프로파일로 이관" },
         "project-init-update": { "status": "completed", "description": "PROJECT-INIT.md에 라우팅 + DB init 원칙 반영" }
+      }
+    },
+    "phase-4-infra-consolidation": {
+      "status": "in_progress",
+      "description": "멀티머신 환경 관리 + 인프라 통합 (Monitoring, Security, TOR) + 포트 전략 재설계",
+      "tasks": {
+        "multi-machine-env": { "status": "completed", "description": "Windows 하드코딩 경로 제거, .env.example 크로스플랫폼, 상대경로 사용" },
+        "monitoring-integration": { "status": "completed", "description": "Prometheus/Grafana/Loki/Tempo/Pyroscope를 docker-compose monitor 프로파일로 통합" },
+        "security-integration": { "status": "completed", "description": "Keycloak/Vault를 docker-compose security 프로파일로 통합" },
+        "port-strategy": { "status": "completed", "description": "인프라 서비스 기본 포트 유지, FE(5173-5179)/BE(8081-8089) 대역 재배정" },
+        "cross-platform-hosts": { "status": "completed", "description": "setup-hosts.sh macOS/Linux/Windows 크로스플랫폼 지원" },
+        "legacy-cleanup": { "status": "in_progress", "description": "Mac 개별 프로젝트 중복 컨테이너 정리, 레거시 볼륨 삭제" },
+        "metadata-update": { "status": "completed", "description": "context.json, registry.json, plan.json, Caddyfile 업데이트" },
+        "infra-verify": { "status": "pending", "description": "통합 인프라 기동 검증" }
       }
     }
   }

@@ -40,7 +40,8 @@
       "mcp-server",
       "frontend-storybook-design-pattern",
       "pentest-personal",
-      "personal-knowledge-hub"
+      "personal-knowledge-hub",
+      "local-llm"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",

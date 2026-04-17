@@ -71,8 +71,9 @@
       "image": "redis:7-alpine",
       "container_name": "redis",
       "port": 6379,
-      "profiles": ["cache", "all"],
-      "volume": "redis-data"
+      "profiles": ["cache", "all", "task-management", "pentest", "forensic"],
+      "volume": "redis-data",
+      "consumers": ["task-management-be", "cir-pentest-ai-be", "cir-forensic-ai-be"]
     },
 
     "opensearch": {

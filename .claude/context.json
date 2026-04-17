@@ -44,7 +44,7 @@
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",
       "cir-forensic-ai-cdk", "cir-forensic-ai-container",
-      "cir-pentest-ai-be", "cir-pentest-ai-dashboard", "cir-pentest-ai-cdk",
+      "cir-pentest-ai-be", "cir-pentest-ai-dashboard", "cir-pentest-ai-cdk", "cir-pentest-ai-extension",
       "task-management-be", "task-management-dashboard",
       "sentinel-cti-infra",
       "monitoring-infra", "security-infra",

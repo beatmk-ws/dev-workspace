@@ -81,6 +81,12 @@ http://pentest-scanner.localhost {
 	reverse_proxy host.docker.internal:3001
 }
 
+# ── personal-knowledge-hub ─────────────────────────
+
+http://knowledge.localhost {
+	reverse_proxy host.docker.internal:8090
+}
+
 # ── task-management ────────────────────────────────
 
 http://taskman.localhost {

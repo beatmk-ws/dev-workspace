@@ -154,6 +154,9 @@
       "task-management": {
         "dashboard": { "domain": "taskman.localhost",       "port": 5177 },
         "be":        { "domain": "taskman-api.localhost",    "port": 8085 }
+      },
+      "personal-knowledge-hub": {
+        "api":       { "domain": "knowledge.localhost",     "port": 8090 }
       }
     }
   },

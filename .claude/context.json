@@ -39,7 +39,8 @@
       "erabot-dashboard", "moltbot-ai",
       "mcp-server",
       "frontend-storybook-design-pattern",
-      "pentest-personal"
+      "pentest-personal",
+      "personal-knowledge-hub"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",

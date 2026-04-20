@@ -67,6 +67,20 @@ http://forensic-api.localhost {
 	reverse_proxy host.docker.internal:8083
 }
 
+# 정적 빌드 배포 — 사용자 로컬 접근
+http://cir-forensic.localhost {
+	root * /srv/cir-forensic-dashboard
+	try_files {path} /index.html
+	file_server
+}
+
+# 정적 빌드 배포 — LAN 팀원 접근 (예: http://192.168.20.11:8888/)
+:8888 {
+	root * /srv/cir-forensic-dashboard
+	try_files {path} /index.html
+	file_server
+}
+
 # ── cir-pentest-ai ─────────────────────────────────
 
 http://pentest.localhost {

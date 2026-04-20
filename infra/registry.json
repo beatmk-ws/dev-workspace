@@ -145,7 +145,14 @@
       },
       "cir-forensic-ai": {
         "dashboard": { "domain": "forensic.localhost",     "port": 5178 },
-        "be":        { "domain": "forensic-api.localhost",  "port": 8083 }
+        "be":        { "domain": "forensic-api.localhost",  "port": 8083 },
+        "dashboardStatic": {
+          "domain":      "cir-forensic.localhost",
+          "lanPort":     8888,
+          "servedBy":    "Caddy file_server",
+          "distPath":    "${FORENSIC_DASHBOARD_DIST}",
+          "description": "정적 빌드. 사용자는 http://cir-forensic.localhost/, LAN 팀원은 http://<HOST_IP>:8888/"
+        }
       },
       "cir-pentest-ai": {
         "dashboard": { "domain": "pentest.localhost",          "port": 5179 },

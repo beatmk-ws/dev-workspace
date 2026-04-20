@@ -34,8 +34,10 @@ services:
     profiles: ["proxy", "all"]
     ports:
       - "80:80"
+      - "8888:8888"  # cir-forensic 정적 빌드 (LAN 팀원 접근용)
     volumes:
       - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${FORENSIC_DASHBOARD_DIST:-../../cir-forensic-ai-dashboard/dist}:/srv/cir-forensic-dashboard:ro
       - caddy-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"

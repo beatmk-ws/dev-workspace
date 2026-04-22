@@ -1,6 +1,6 @@
 {
   "version": "0.4.0",
-  "lastUpdated": "2026-04-13",
+  "lastUpdated": "2026-04-22",
   "phases": {
     "phase-1-templates": {
       "status": "completed",
@@ -25,17 +25,24 @@
       }
     },
     "phase-4-infra-consolidation": {
-      "status": "in_progress",
-      "description": "멀티머신 환경 관리 + 인프라 통합 (Monitoring, Security, TOR) + 포트 전략 재설계",
+      "status": "completed",
+      "description": "멀티머신 환경 관리 + 인프라 통합 (Monitoring, Security, TOR) + 포트 전략 재설계 + Windows 워크스테이션 마이그레이션 + 정적 빌드 배포",
+      "releaseTag": "v0.4.0",
       "tasks": {
         "multi-machine-env": { "status": "completed", "description": "Windows 하드코딩 경로 제거, .env.example 크로스플랫폼, 상대경로 사용" },
         "monitoring-integration": { "status": "completed", "description": "Prometheus/Grafana/Loki/Tempo/Pyroscope를 docker-compose monitor 프로파일로 통합" },
         "security-integration": { "status": "completed", "description": "Keycloak/Vault를 docker-compose security 프로파일로 통합" },
         "port-strategy": { "status": "completed", "description": "인프라 서비스 기본 포트 유지, FE(5173-5179)/BE(8081-8089) 대역 재배정" },
         "cross-platform-hosts": { "status": "completed", "description": "setup-hosts.sh macOS/Linux/Windows 크로스플랫폼 지원" },
-        "legacy-cleanup": { "status": "in_progress", "description": "Mac 개별 프로젝트 중복 컨테이너 정리, 레거시 볼륨 삭제" },
+        "legacy-cleanup": { "status": "completed", "description": "Windows 이전으로 Mac 레거시 컨테이너 자연 정리" },
         "metadata-update": { "status": "completed", "description": "context.json, registry.json, plan.json, Caddyfile 업데이트" },
-        "infra-verify": { "status": "pending", "description": "통합 인프라 기동 검증" }
+        "infra-verify": { "status": "completed", "description": "Windows에서 MariaDB/Postgres/Redis/OpenSearch/Keycloak/Vault/Caddy 전체 기동 검증 완료" },
+        "windows-migration": { "status": "completed", "description": "Docker Desktop 설치, .env 이관, forensic 프로파일(Postgres+Redis+OpenSearch) + db/security/proxy 프로파일 전부 기동" },
+        "crlf-fix": { "status": "completed", "description": ".gitattributes로 *.sh/Dockerfile/Caddyfile/*.yml LF 강제 — Windows Git의 CRLF 변환이 Keycloak/Vault init 스크립트 실행 실패시키던 문제 해결" },
+        "static-build-routing": { "status": "completed", "description": "cir-forensic.localhost + :8888로 dashboard 정적 빌드 서빙 (Caddy file_server + SPA fallback, 팀원 LAN 접근 지원)" },
+        "opensearch-tuning": { "status": "completed", "description": "힙 4g + bootstrap.memory_lock=true + ulimits (memlock unlimited, nofile 65536) 운영급 튜닝" },
+        "redis-forensic-profile": { "status": "completed", "description": "redis 프로파일에 forensic 추가 (registry.json도 docker-compose와 동기화)" },
+        "local-llm-registration": { "status": "completed", "description": "local-llm 프로젝트 relatedProjects에 등록" }
       }
     }
   }

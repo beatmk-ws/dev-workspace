@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.5.0",
   "lastUpdated": "2026-04-22",
   "phases": {
     "phase-1-templates": {
@@ -43,6 +43,18 @@
         "opensearch-tuning": { "status": "completed", "description": "힙 4g + bootstrap.memory_lock=true + ulimits (memlock unlimited, nofile 65536) 운영급 튜닝" },
         "redis-forensic-profile": { "status": "completed", "description": "redis 프로파일에 forensic 추가 (registry.json도 docker-compose와 동기화)" },
         "local-llm-registration": { "status": "completed", "description": "local-llm 프로젝트 relatedProjects에 등록" }
+      }
+    },
+    "phase-5-gitlab": {
+      "status": "completed",
+      "description": "LAN 전용 self-hosted GitLab Enterprise Edition 도입 (팀 SCM 통합)",
+      "releaseTag": "v0.5.0",
+      "tasks": {
+        "compose-service": { "status": "completed", "description": "docker-compose.yml에 gitlab 프로파일 + gitlab/gitlab-ee:latest 서비스 추가 (메모리 8g, 볼륨 3개)" },
+        "external-url-strategy": { "status": "completed", "description": "external_url을 LAN IP(192.168.20.11:8929)로 고정하여 사용자/팀원 모두 동일 URL 사용 — clone URL/이메일/리다이렉트 일관성" },
+        "env-vars": { "status": "completed", "description": "GITLAB_EXTERNAL_HOST/WEB_PORT/ROOT_EMAIL/ROOT_PASSWORD를 .env로 관리" },
+        "first-boot-verified": { "status": "completed", "description": "초기 reconfigure 6분 소요 후 healthy. Sign-in page 200 OK, gitlab-ee 18.11.1" },
+        "metadata-update": { "status": "completed", "description": "registry.json services + context.json infraServices에 gitlab 엔트리 추가" }
       }
     }
   }

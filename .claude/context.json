@@ -67,7 +67,8 @@
       "consumers": ["task-management-be"]
     },
     "proxy": { "port": 80, "type": "Caddy" },
-    "tor": { "port": 9050, "consumers": ["pentest-personal"] }
+    "tor": { "port": 9050, "consumers": ["pentest-personal"] },
+    "gitlab": { "port": 8929, "type": "gitlab-ee", "accessUrl": "http://192.168.20.11:8929", "note": "LAN 팀 전용 self-hosted SCM" }
   },
   "portStrategy": {
     "principle": "인프라 서비스는 기본 포트 유지, 자체 개발 FE/BE가 양보",

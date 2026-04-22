@@ -115,6 +115,19 @@
       "container_name": "tor-proxy",
       "port": 9050,
       "profiles": ["pentest", "all"]
+    },
+
+    "gitlab": {
+      "image": "gitlab/gitlab-ee:latest",
+      "container_name": "gitlab",
+      "port": 8929,
+      "profiles": ["gitlab", "all"],
+      "volumes": ["gitlab-config", "gitlab-logs", "gitlab-data"],
+      "externalUrl": "http://${GITLAB_EXTERNAL_HOST}:${GITLAB_WEB_PORT}",
+      "accessMode": "LAN-only, HTTPS 미사용",
+      "gitProtocol": "HTTPS + Personal Access Token (SSH 비활성)",
+      "activation": "Admin Area → Subscription → Add Activation Code",
+      "firstBootTime": "5-10분 (reconfigure + DB 마이그레이션)"
     }
   },
 

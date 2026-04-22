@@ -1,0 +1,43 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # =============================================
+  # Application Targets
+  # =============================================
+
+  # Task Management (법률 태스크 관리)
+  - job_name: 'task-management'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8080']
+        labels:
+          application: 'task-management'
+
+  # ManMan Market (공동구매 유통 플랫폼)
+  - job_name: 'manman-market'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8081']
+        labels:
+          application: 'manman-market'
+
+  # =============================================
+  # Infrastructure Targets
+  # =============================================
+
+  # Prometheus 자체 메트릭
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Loki 메트릭
+  - job_name: 'loki'
+    static_configs:
+      - targets: ['loki:3100']
+
+  # Tempo 메트릭
+  - job_name: 'tempo'
+    static_configs:
+      - targets: ['tempo:3200']

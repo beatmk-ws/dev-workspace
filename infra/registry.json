@@ -31,8 +31,8 @@
         "erabot": {
           "user": "erabot",
           "password": "erabot_dev",
-          "consumer": "erabot-ai",
-          "profiles": ["erabot"]
+          "consumer": "moltbot-ai",
+          "profiles": ["erabot", "moltbot"]
         }
       }
     },
@@ -71,8 +71,9 @@
       "image": "redis:7-alpine",
       "container_name": "redis",
       "port": 6379,
-      "profiles": ["cache", "all"],
-      "volume": "redis-data"
+      "profiles": ["cache", "all", "task-management", "pentest", "forensic"],
+      "volume": "redis-data",
+      "consumers": ["task-management-be", "cir-pentest-ai-be", "cir-forensic-ai-be"]
     },
 
     "opensearch": {
@@ -81,55 +82,101 @@
       "port": 9200,
       "profiles": ["search", "all"],
       "volume": "opensearch-data",
+      "note": "단일 인스턴스 + 인덱스 레벨 분리 (erabot-*, forensic-*, monitoring-*)",
       "config": {
         "discovery.type": "single-node",
         "DISABLE_SECURITY_PLUGIN": "true",
         "OPENSEARCH_JAVA_OPTS": "-Xms512m -Xmx512m"
       }
+    },
+
+    "monitoring": {
+      "profiles": ["monitor", "all"],
+      "services": {
+        "prometheus": { "image": "prom/prometheus:latest", "port": 9090 },
+        "grafana": { "image": "grafana/grafana:latest", "port": 3000 },
+        "loki": { "image": "grafana/loki:latest", "port": 3100 },
+        "tempo": { "image": "grafana/tempo:2.6.1", "ports": [3200, 4317, 4318] },
+        "pyroscope": { "image": "grafana/pyroscope:latest", "port": 4040 }
+      }
+    },
+
+    "security": {
+      "profiles": ["security", "all"],
+      "services": {
+        "keycloak": { "image": "quay.io/keycloak/keycloak:26.1", "port": 8180 },
+        "keycloak-db": { "image": "postgres:16-alpine", "internal": true },
+        "vault": { "image": "hashicorp/vault:1.18", "port": 8200 }
+      }
+    },
+
+    "tor-proxy": {
+      "image": "dperson/torproxy",
+      "container_name": "tor-proxy",
+      "port": 9050,
+      "profiles": ["pentest", "all"]
     }
   },
 
   "routing": {
     "proxy": "Caddy (port 80)",
+    "portStrategy": "인프라 서비스는 기본 포트 유지, 자체 개발 FE/BE가 양보. FE: 5173-5179, BE: 8081-8089",
     "projects": {
+      "infra": {
+        "grafana":  { "domain": "grafana.localhost",   "port": 3000 },
+        "keycloak": { "domain": "keycloak.localhost",   "port": 8180 }
+      },
       "manman-market": {
-        "fe":    { "domain": "manman.local",       "port": 5174 },
-        "admin": { "domain": "manman-admin.local",  "port": 5175 },
-        "be":    { "domain": "manman-api.local",     "port": 8081 }
+        "fe":    { "domain": "manman.localhost",       "port": 5174 },
+        "admin": { "domain": "manman-admin.localhost",  "port": 5175 },
+        "be":    { "domain": "manman-api.localhost",     "port": 8081 }
       },
       "segan": {
-        "fe":       { "domain": "segan.local",       "port": 5173 },
-        "be":       { "domain": "segan-api.local",    "port": 8082 },
-        "electron": { "note": "데스크톱 앱이므로 프록시 불필요" }
+        "fe":       { "domain": "segan.localhost",       "port": 5173 },
+        "be":       { "domain": "segan-api.localhost",    "port": 8082 },
+        "program":  { "note": "데스크톱 앱이므로 프록시 불필요" }
       },
       "erabot": {
-        "dashboard": { "domain": "erabot.local",     "port": 3000 },
-        "ai":        { "domain": "erabot-api.local",  "port": 4000 }
+        "dashboard": { "domain": "erabot.localhost",     "port": 5176 },
+        "ai":        { "domain": "erabot-api.localhost",  "port": 4000 }
+      },
+      "moltbot": {
+        "ai":        { "domain": "moltbot-api.localhost",  "port": 4001 }
       },
       "cir-forensic-ai": {
-        "dashboard": { "domain": "forensic.local",     "port": 3001 },
-        "be":        { "domain": "forensic-api.local",  "port": 8083 }
+        "dashboard": { "domain": "forensic.localhost",     "port": 5178 },
+        "be":        { "domain": "forensic-api.localhost",  "port": 8083 },
+        "dashboardStatic": {
+          "domain":      "cir-forensic.localhost",
+          "lanPort":     8888,
+          "servedBy":    "Caddy file_server",
+          "distPath":    "${FORENSIC_DASHBOARD_DIST}",
+          "description": "정적 빌드. 사용자는 http://cir-forensic.localhost/, LAN 팀원은 http://<HOST_IP>:8888/"
+        }
       },
       "cir-pentest-ai": {
-        "dashboard": { "domain": "pentest.local",      "port": 3100 },
-        "be":        { "domain": "pentest-api.local",   "port": 8084 }
+        "dashboard": { "domain": "pentest.localhost",          "port": 5179 },
+        "be":        { "domain": "pentest-api.localhost",       "port": 8084 },
+        "scanner":   { "domain": "pentest-scanner.localhost",   "port": 3001 }
       },
       "task-management": {
-        "dashboard": { "domain": "taskman.local",       "port": 5177 },
-        "be":        { "domain": "taskman-api.local",    "port": 8085 }
+        "dashboard": { "domain": "taskman.localhost",       "port": 5177 },
+        "be":        { "domain": "taskman-api.localhost",    "port": 8085 }
+      },
+      "personal-knowledge-hub": {
+        "api":       { "domain": "knowledge.localhost",     "port": 8090 }
       }
     }
   },
 
-  "infraPath": "c:/Users/pc773/Documents/dev/personal/dev-workspace/infra",
-
   "$howItWorks": {
     "infra_layer": "dev-workspace는 컨테이너 + root 계정만 관리. DB/유저 생성은 각 BE 프로젝트 책임",
-    "init_flow": "1) dev-workspace: docker compose --profile db up → MariaDB/PostgreSQL 기동 (root만). 2) 각 BE: docker compose --profile init up → root로 접속하여 자기 DB+유저 생성. 3) BE 앱: 전용 유저로 접속, Flyway가 테이블 관리",
+    "init_flow": "1) dev-workspace: docker compose --profile db up -> MariaDB/PostgreSQL 기동 (root만). 2) 각 BE: docker compose --profile init up -> root로 접속하여 자기 DB+유저 생성. 3) BE 앱: 전용 유저로 접속, Flyway가 테이블 관리",
     "new_project": "새 BE 프로젝트가 DB 필요 시: 1) registry.json databases에 정보 추가 (참고용). 2) BE 프로젝트 docker-compose에 db-init 프로파일 작성. 3) BE application.yml에 접속 정보 설정",
     "root_password": "MARIADB_ROOT_PASSWORD는 dev-workspace .env에서 관리. BE 프로젝트는 docker-compose에서 ${MARIADB_ROOT_PASSWORD:-erabot_root}로 참조",
     "databases_in_registry": "registry의 databases 항목은 참고/문서 용도. 실제 init은 각 BE 프로젝트가 수행",
     "routing_layer": "dev-workspace가 Caddy 컨테이너 + Caddyfile을 관리. 프로젝트 초기화 시 Caddyfile에 라우팅 블록 추가 + 각 프로젝트 context.json에 도메인/포트 기록",
-    "routing_flow": "1) dev-workspace: docker compose --profile proxy up → Caddy 기동. 2) 프로젝트 초기화 시 Caddyfile에 블록 추가 + registry.json routing에 정보 추가 + 프로젝트 context.json에 localDomain 기록. 3) scripts/setup-hosts.sh로 Windows hosts 업데이트. 4) FE .env에 API URL을 도메인으로 설정 (예: VITE_API_BASE_URL=http://manman-api.local)"
+    "routing_flow": "1) docker compose --profile proxy up -> Caddy 기동. 2) 프로젝트 초기화 시 Caddyfile + registry.json routing + 프로젝트 context.json 업데이트. 3) setup-hosts.sh로 hosts 파일 업데이트 (macOS: sudo, Windows: 관리자). 4) FE .env에 API URL을 도메인으로 설정",
+    "multi_machine": "머신별 설정은 .env (gitignored)로 관리. .env.example이 기본값 제공. 경로는 상대경로 사용"
   }
 }

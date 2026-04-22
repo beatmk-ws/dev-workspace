@@ -13,7 +13,7 @@
 > **상세 변환 가이드**: `dev-workspace/templates/examples/fsdp-to-widget-pattern.md`
 > — FSDP → Widget 대시보드 변환의 구체적인 구조 매핑, 코드 패턴, 체크리스트 포함
 
-FSDP 경로: `c:/Users/pc773/Documents/dev/personal/frontend-storybook-design-pattern`
+FSDP 경로: `../frontend-storybook-design-pattern` (dev-workspace 기준 상대경로)
 
 FSDP가 제공하는 것:
 - **MUI v6 컴포넌트**: 40+ UI 컴포넌트 (data-display, inputs, feedback, navigation, layout 등)

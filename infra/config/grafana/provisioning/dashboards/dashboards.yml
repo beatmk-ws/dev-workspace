@@ -1,0 +1,22 @@
+apiVersion: 1
+
+providers:
+  - name: 'task-management'
+    orgId: 1
+    folder: 'Task Management'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json/task-management
+      foldersFromFilesStructure: false
+
+  - name: 'manman-market'
+    orgId: 1
+    folder: 'ManMan Market'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json/manman-market
+      foldersFromFilesStructure: false

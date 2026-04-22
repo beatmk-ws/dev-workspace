@@ -1,0 +1,181 @@
+{
+  "realm": "kimchang",
+  "enabled": true,
+  "displayName": "Kimchang",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "permanentLockout": false,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "failureFactor": 5,
+  "accessTokenLifespan": 3600,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "clientSessionIdleTimeout": 604800,
+  "clientSessionMaxLifespan": 604800,
+  "groups": [
+    {
+      "name": "cirtech",
+      "subGroups": [
+        { "name": "backend" },
+        { "name": "frontend" }
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "ROLE_ADMIN",
+        "description": "시스템 관리자"
+      },
+      {
+        "name": "ROLE_MANAGER",
+        "description": "매니저"
+      },
+      {
+        "name": "ROLE_USER",
+        "description": "일반 사용자"
+      }
+    ],
+    "client": {
+      "task-management-app": [
+        {
+          "name": "admin",
+          "description": "애플리케이션 관리자"
+        },
+        {
+          "name": "user",
+          "description": "일반 사용자"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "task-management-app",
+      "name": "Task Management Dashboard",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "rootUrl": "http://taskman.localhost",
+      "baseUrl": "/",
+      "redirectUris": [
+        "http://taskman.localhost/*",
+        "http://localhost:5177/*",
+        "http://localhost:5173/*",
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://taskman.localhost",
+        "http://localhost:5177",
+        "http://localhost:5173",
+        "http://localhost:3000"
+      ],
+      "protocol": "openid-connect",
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://taskman.localhost/*##http://localhost:5177/*##http://localhost:5173/*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "basic"
+      ]
+    },
+    {
+      "clientId": "task-management-api",
+      "name": "Task Management Backend API",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "task-management-api-secret",
+      "bearerOnly": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "basic"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@kimchang.com",
+      "firstName": "Admin",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Admin1234!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_ADMIN",
+        "ROLE_USER"
+      ],
+      "clientRoles": {
+        "task-management-app": [
+          "admin"
+        ]
+      },
+      "groups": [
+        "/cirtech"
+      ]
+    },
+    {
+      "username": "user1",
+      "email": "user1@kimchang.com",
+      "firstName": "Test",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "User1234!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_USER"
+      ],
+      "clientRoles": {
+        "task-management-app": [
+          "user"
+        ]
+      },
+      "groups": [
+        "/cirtech/frontend"
+      ]
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "task-management-app",
+      "roles": [
+        "ROLE_USER"
+      ]
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "project": "dev-workspace",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "type": "meta-tooling",
-  "description": "Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라",
+  "description": "Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라 (DB, Cache, Search, Monitoring, Security, Proxy)",
   "modules": {
     "templates": {
       "description": "Claude Code 프로젝트 초기화를 위한 CLAUDE.md, .claude/ config 템플릿, 프롬프트 엔지니어링 + 하네스 엔지니어링 (hooks)",
@@ -13,7 +13,7 @@
       }
     },
     "infra": {
-      "description": "여러 BE 프로젝트가 공유하는 로컬 Docker 인프라 (MariaDB, PostgreSQL, Redis, OpenSearch, Monitoring)",
+      "description": "공유 로컬 Docker 인프라: DB(MariaDB, PostgreSQL), Cache(Redis), Search(OpenSearch), Monitoring(Prometheus, Grafana, Loki, Tempo, Pyroscope), Security(Keycloak, Vault), Proxy(Caddy), Network(TOR)",
       "path": "infra/",
       "registry": "infra/registry.json"
     }
@@ -21,7 +21,7 @@
   "sharedSources": {
     "feDesignSystem": {
       "project": "frontend-storybook-design-pattern",
-      "path": "c:/Users/pc773/Documents/dev/personal/frontend-storybook-design-pattern",
+      "relativePath": "../frontend-storybook-design-pattern",
       "description": "MUI v6 기반 디자인 시스템 + 보일러플레이트 팩토리. 모든 FE 프로젝트의 컴포넌트/테마/프로바이더/레이아웃 원본 소스",
       "provides": ["components", "theme", "providers", "layouts", "templates"],
       "templates": ["app-starter", "admin-dashboard", "user-app", "auth-service", "responsive-web", "multi-tenant"]
@@ -34,22 +34,46 @@
   "relatedProjects": {
     "personal": [
       "segan-fe", "segan-be", "segan-program",
-      "task-management-be", "task-management-dashboard",
-      "manman-market-fe", "manman-market-be", "manman-market-admin", "manman-market-program",
-      "erabot-ai", "erabot-dashboard"
+      "task-management-dashboard",
+      "manman-market-fe", "manman-market-be", "manman-market-admin",
+      "erabot-dashboard", "moltbot-ai",
+      "mcp-server",
+      "frontend-storybook-design-pattern",
+      "pentest-personal",
+      "personal-knowledge-hub",
+      "local-llm"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",
       "cir-forensic-ai-cdk", "cir-forensic-ai-container",
-      "cir-pentest-ai-be"
+      "cir-pentest-ai-be", "cir-pentest-ai-dashboard", "cir-pentest-ai-cdk", "cir-pentest-ai-extension",
+      "task-management-be", "task-management-dashboard",
+      "sentinel-cti-infra",
+      "monitoring-infra", "security-infra",
+      "goad-forensic-lab"
     ]
   },
   "infraServices": {
-    "mariadb": { "port": 3306, "consumers": ["task-management-be", "manman-market-be", "erabot-ai"] },
-    "postgres": { "port": 5432, "consumers": ["cir-forensic-ai-be", "cir-pentest-ai-be", "segan-be"], "databases": { "segan": "segan-be" } },
-    "redis": { "port": 6379, "consumers": ["task-management-be", "cir-pentest-ai-be"] },
-    "opensearch": { "port": 9200, "consumers": ["erabot-ai", "cir-forensic-ai-be"] },
-    "monitoring": { "ports": { "prometheus": 9090, "grafana": 3001, "loki": 3100, "tempo": 3200 } }
+    "mariadb": { "port": 3306, "consumers": ["task-management-be", "manman-market-be", "moltbot-ai"] },
+    "postgres": { "port": 5432, "consumers": ["cir-forensic-ai-be", "cir-pentest-ai-be", "segan-be"] },
+    "redis": { "port": 6379, "consumers": ["task-management-be", "cir-pentest-ai-be", "cir-forensic-ai-be"] },
+    "opensearch": { "port": 9200, "consumers": ["moltbot-ai", "cir-forensic-ai-be"], "note": "단일 인스턴스 + 인덱스 레벨 분리 (erabot-*, forensic-*, monitoring-*)" },
+    "monitoring": {
+      "ports": { "prometheus": 9090, "grafana": 3000, "loki": 3100, "tempo": 3200, "pyroscope": 4040 },
+      "consumers": ["task-management-be", "manman-market-be"]
+    },
+    "security": {
+      "ports": { "keycloak": 8180, "vault": 8200 },
+      "consumers": ["task-management-be"]
+    },
+    "proxy": { "port": 80, "type": "Caddy" },
+    "tor": { "port": 9050, "consumers": ["pentest-personal"] }
   },
-  "status": "initializing"
+  "portStrategy": {
+    "principle": "인프라 서비스는 기본 포트 유지, 자체 개발 FE/BE가 양보",
+    "fe": "5173-5179 대역",
+    "be": "8081-8089 대역",
+    "infra": "각 서비스 기본 포트"
+  },
+  "status": "active"
 }

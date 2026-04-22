@@ -8,6 +8,7 @@
 #   docker compose --profile monitor up -d         # Prometheus + Grafana + Loki + Tempo + Pyroscope
 #   docker compose --profile security up -d        # Keycloak + Vault
 #   docker compose --profile proxy up -d           # Caddy 리버스 프록시 (*.local 도메인)
+#   docker compose --profile gitlab up -d          # GitLab EE (self-hosted SCM)
 #
 #   # 프로젝트별 조합
 #   docker compose --profile task-management up -d # MariaDB + Redis
@@ -358,6 +359,53 @@ services:
       timeout: 10s
       retries: 3
 
+  # ════════════════════════════════════════════════
+  #  SCM / DevOps (GitLab)
+  # ════════════════════════════════════════════════
+
+  # GitLab Enterprise Edition (self-hosted)
+  # external_url은 clone URL/이메일링크/리다이렉트의 단일 소스 ─
+  # LAN 공유용이라 호스트 IP(${GITLAB_EXTERNAL_HOST})로 고정.
+  # 최초 부팅 5~10분 소요 (reconfigure + DB 마이그레이션).
+  #
+  # 접근:
+  #   Web UI: http://${GITLAB_EXTERNAL_HOST}:${GITLAB_WEB_PORT}
+  #   Git:    HTTPS + Personal Access Token (SSH 미사용)
+  #
+  # Activation Key:
+  #   최초 로그인 후 Admin Area → Subscription → Add Activation Code
+  gitlab:
+    image: gitlab/gitlab-ee:latest
+    container_name: gitlab
+    restart: unless-stopped
+    profiles: ["gitlab", "all"]
+    hostname: ${GITLAB_EXTERNAL_HOST:-192.168.20.11}
+    ports:
+      - "${GITLAB_WEB_PORT:-8929}:${GITLAB_WEB_PORT:-8929}"
+    environment:
+      GITLAB_OMNIBUS_CONFIG: |
+        external_url "http://${GITLAB_EXTERNAL_HOST:-192.168.20.11}:${GITLAB_WEB_PORT:-8929}"
+        nginx['listen_port'] = ${GITLAB_WEB_PORT:-8929}
+        letsencrypt['enable'] = false
+        gitlab_rails['gitlab_shell_ssh_port'] = 22
+        gitlab_rails['time_zone'] = 'Asia/Seoul'
+        prometheus_monitoring['enable'] = false
+      GITLAB_ROOT_EMAIL: ${GITLAB_ROOT_EMAIL:-admin@local}
+      GITLAB_ROOT_PASSWORD: ${GITLAB_ROOT_PASSWORD}
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-logs:/var/log/gitlab
+      - gitlab-data:/var/opt/gitlab
+    shm_size: 256m
+    mem_limit: 8g
+    memswap_limit: 8g
+    healthcheck:
+      test: ["CMD", "/opt/gitlab/bin/gitlab-healthcheck", "--fail", "--max-time", "10"]
+      interval: 60s
+      timeout: 15s
+      retries: 10
+      start_period: 300s
+
 volumes:
   # Database
   mariadb-data:
@@ -377,3 +425,7 @@ volumes:
   # Security
   keycloak-db-data:
   vault-data:
+  # SCM
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:

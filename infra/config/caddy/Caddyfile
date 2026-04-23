@@ -68,9 +68,13 @@ http://forensic-api.localhost {
 }
 
 # 정적 빌드 배포 — 사용자 로컬 접근
-# /api/* → BE 프록시 (same-origin, Mixed Content 방지 + CORS 불필요)
+# /api/* + /ws-workspace → BE 프록시 (same-origin, Mixed Content 방지 + CORS 불필요)
+# Caddy reverse_proxy는 WebSocket Upgrade 헤더를 자동 전달 (별도 설정 불필요)
 http://cir-forensic.localhost {
 	handle /api/* {
+		reverse_proxy host.docker.internal:8083
+	}
+	handle /ws-workspace {
 		reverse_proxy host.docker.internal:8083
 	}
 	handle {
@@ -85,6 +89,9 @@ http://cir-forensic.localhost {
 	handle /api/* {
 		reverse_proxy host.docker.internal:8083
 	}
+	handle /ws-workspace {
+		reverse_proxy host.docker.internal:8083
+	}
 	handle {
 		root * /srv/cir-forensic-dashboard
 		try_files {path} /index.html
@@ -96,10 +103,14 @@ http://cir-forensic.localhost {
 # tls internal: Caddy 내장 CA로 self-signed cert 자동 발급/갱신
 # DNS: CoreDNS가 cir-forensic.internal → 192.168.20.11로 해석
 # 팀원은 (1) DNS에 192.168.20.11 추가 (2) Caddy root CA 설치 — 둘 다 1회
-# /api/* → BE 프록시 (same-origin, HTTPS 페이지에서 HTTP BE 호출 시 Mixed Content 차단되는 문제 해결)
+# /api/* + /ws-workspace → BE 프록시 (same-origin, HTTPS 페이지에서 HTTP BE 호출 시 Mixed Content 차단 문제 해결)
+# WebSocket은 HTTPS 하에서 wss://로 자동 업그레이드됨
 https://cir-forensic.internal:8443 {
 	tls internal
 	handle /api/* {
+		reverse_proxy host.docker.internal:8083
+	}
+	handle /ws-workspace {
 		reverse_proxy host.docker.internal:8083
 	}
 	handle {

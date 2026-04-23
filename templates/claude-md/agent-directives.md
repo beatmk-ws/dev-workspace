@@ -55,6 +55,52 @@ You are operating within a constrained context window and strict system prompts.
     - Test files and mocks
     Do not assume a single grep caught everything.
 
+## Parallel Agent Execution (Git Worktree)
+
+11. **PHASE BRANCH = ORCHESTRATOR HOME**: Every plan.json phase creates a `feature/phase-{N}-{desc}` branch. The main agent always works from this phase branch. On release (user-triggered), the phase branch merges to main with `--no-ff` + `vX.Y.Z` tag. Never commit phase work directly to main.
+
+12. **WHEN TO SPAWN PARALLEL SUB-AGENTS**: For a single phase with multiple independent sub-tasks (touching disjoint file sets), spawn parallel sub-agents via the Agent tool with `isolation: "worktree"`. Each sub-agent gets its own temp git worktree, enabling simultaneous edits without working-tree conflicts. Required when: total files >5 AND tasks are independent. Send sub-agent invocations in a single message for true parallelism.
+
+    ```
+    Agent({
+      subagent_type: "general-purpose",
+      isolation: "worktree",
+      description: "...",
+      prompt: "..."
+    })
+    ```
+
+13. **TASK INDEPENDENCE GATE**: Before spawning parallel agents, verify sub-tasks modify **disjoint file sets**. If two sub-tasks touch the same file (e.g., both edit `docker-compose.yml`), sequentialize them on the phase branch. Shared-config edits, migration-ordered work, and cross-dependent changes are NOT parallelizable.
+
+14. **MAIN AGENT INTEGRATION DUTY**: After sub-agents return, the main agent on the phase branch:
+    - Reviews the diff/branch produced by each worktree
+    - Merges the sub-branches into the phase branch (or cherry-picks the commits)
+    - Runs full verification (type-check + lint + build) on the integrated result
+    - Only then reports task complete
+
+15. **WORKTREE LIFECYCLE**:
+    - No changes → auto-cleaned by the tool, no action needed
+    - Changes exist → tool returns path+branch; main agent is responsible for merging and removing the worktree (`git worktree remove`)
+    - Never leave stale worktrees or orphan sub-branches
+
+### Phase lifecycle diagram
+
+```
+main (release only, hook-protected)
+  │
+  └─ feature/phase-{N}-{desc}         ← main agent's home, long-lived
+        │
+        ├─ worktree: subtask-1-branch  ← parallel sub-agent A
+        ├─ worktree: subtask-2-branch  ← parallel sub-agent B
+        └─ worktree: subtask-3-branch  ← parallel sub-agent C
+                │
+                ▼ (all sub-agents complete)
+        main agent merges sub-branches into phase branch
+                │
+                ▼ (verification passes, user-triggered release)
+        main  --no-ff merge + tag vX.Y.Z
+```
+
 ---
 
 ## 프로젝트 유형별 추가 지시

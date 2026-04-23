@@ -70,12 +70,13 @@ http://forensic-api.localhost {
 # 정적 빌드 배포 — 사용자 로컬 접근
 # /api/* + /ws-workspace → BE 프록시 (same-origin, Mixed Content 방지 + CORS 불필요)
 # Caddy reverse_proxy는 WebSocket Upgrade 헤더를 자동 전달 (별도 설정 불필요)
+# v0.5.2 worktree deploy: dev BE(:8083)는 HMR/개인 개발용, 팀 트래픽은 stable BE(:8086)로 분리
 http://cir-forensic.localhost {
 	handle /api/* {
-		reverse_proxy host.docker.internal:8083
+		reverse_proxy host.docker.internal:8086
 	}
 	handle /ws-workspace {
-		reverse_proxy host.docker.internal:8083
+		reverse_proxy host.docker.internal:8086
 	}
 	handle {
 		root * /srv/cir-forensic-dashboard
@@ -87,10 +88,10 @@ http://cir-forensic.localhost {
 # 정적 빌드 배포 — LAN 팀원 HTTP (예: http://192.168.20.11:8888/)
 :8888 {
 	handle /api/* {
-		reverse_proxy host.docker.internal:8083
+		reverse_proxy host.docker.internal:8086
 	}
 	handle /ws-workspace {
-		reverse_proxy host.docker.internal:8083
+		reverse_proxy host.docker.internal:8086
 	}
 	handle {
 		root * /srv/cir-forensic-dashboard
@@ -108,10 +109,10 @@ http://cir-forensic.localhost {
 https://cir-forensic.internal:8443 {
 	tls internal
 	handle /api/* {
-		reverse_proxy host.docker.internal:8083
+		reverse_proxy host.docker.internal:8086
 	}
 	handle /ws-workspace {
-		reverse_proxy host.docker.internal:8083
+		reverse_proxy host.docker.internal:8086
 	}
 	handle {
 		root * /srv/cir-forensic-dashboard

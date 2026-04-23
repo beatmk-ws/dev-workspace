@@ -1,6 +1,6 @@
 {
-  "version": "0.5.0",
-  "lastUpdated": "2026-04-22",
+  "version": "0.6.0",
+  "lastUpdated": "2026-04-23",
   "phases": {
     "phase-1-templates": {
       "status": "completed",
@@ -55,6 +55,19 @@
         "env-vars": { "status": "completed", "description": "GITLAB_EXTERNAL_HOST/WEB_PORT/ROOT_EMAIL/ROOT_PASSWORD를 .env로 관리" },
         "first-boot-verified": { "status": "completed", "description": "초기 reconfigure 6분 소요 후 healthy. Sign-in page 200 OK, gitlab-ee 18.11.1" },
         "metadata-update": { "status": "completed", "description": "registry.json services + context.json infraServices에 gitlab 엔트리 추가" }
+      }
+    },
+    "phase-6-claude-tooling": {
+      "status": "completed",
+      "description": "Claude 하네스 확장 — /setup 스킬 + 병렬 에이전트(Git worktree) 규칙 템플릿화 및 4개 레포 백포트",
+      "releaseTag": "v0.6.0",
+      "tasks": {
+        "setup-skill": { "status": "completed", "description": "~/.claude/skills/setup/SKILL.md 생성 — 새 프로젝트 부트스트랩 (gh repo + .claude/ + CLAUDE.md + initial commit 자동화)" },
+        "parallel-agent-directives": { "status": "completed", "description": "templates/claude-md/agent-directives.md에 rules 11-15 (PHASE BRANCH 정책, isolation:worktree 병렬 spawn, 독립성 게이트, 통합 책임, worktree 생명주기) 추가" },
+        "backport-devworkspace": { "status": "completed", "description": "dev-workspace CLAUDE.md에 Parallel Agent Execution 섹션 반영" },
+        "backport-local-llm": { "status": "completed", "description": "local-llm CLAUDE.md 백포트 (feature/phase-2-parallel-agent-rules 브랜치에서 커밋)" },
+        "backport-forensic-be": { "status": "completed", "description": "cir-forensic-ai-be CLAUDE.md 백포트 (feature/phase-6-viewer-graph 브랜치)" },
+        "backport-forensic-dashboard": { "status": "completed", "description": "cir-forensic-ai-dashboard CLAUDE.md 백포트 (feature/phase-6-viewer-graph 브랜치)" }
       }
     }
   }

@@ -128,6 +128,36 @@
       "gitProtocol": "HTTPS + Personal Access Token (SSH 비활성)",
       "activation": "Admin Area → Subscription → Add Activation Code",
       "firstBootTime": "5-10분 (reconfigure + DB 마이그레이션)"
+    },
+
+    "coredns": {
+      "image": "coredns/coredns:1.11.3",
+      "container_name": "coredns",
+      "port": 53,
+      "protocol": ["udp", "tcp"],
+      "profiles": ["dns", "proxy", "all"],
+      "configFile": "infra/config/coredns/Corefile",
+      "purpose": "LAN 전용 DNS — *.internal 도메인을 192.168.20.11로 해석, 외부는 1.1.1.1로 forward",
+      "teamSetup": "팀원 PC의 DNS 서버 목록에 192.168.20.11 추가 (1회)"
+    }
+  },
+
+  "internalDomains": {
+    "$comment": "CoreDNS가 해석하는 *.internal 도메인 목록. 모두 192.168.20.11로 매핑.",
+    "tld": "internal",
+    "resolver": "CoreDNS (profile: dns)",
+    "domains": {
+      "cir-forensic.internal":    { "target": "Caddy :8443 HTTPS 정적 빌드", "purpose": "clipboard API 등 secure context" },
+      "forensic.internal":        { "target": "Caddy :80 → host 5178", "purpose": "dashboard dev server" },
+      "forensic-api.internal":    { "target": "Caddy :80 → host 8083", "purpose": "cir-forensic-ai-be" },
+      "gitlab.internal":          { "target": "현재 미라우팅 (GitLab은 192.168.20.11:8929 직접)", "purpose": "예약" },
+      "keycloak.internal":        { "target": "Caddy :80 → host 8180", "purpose": "Keycloak" },
+      "grafana.internal":         { "target": "Caddy :80 → host 3000", "purpose": "Grafana" }
+    },
+    "https": {
+      "rootCA": "Caddy 내장 (data/caddy/pki/authorities/local/root.crt)",
+      "certValidity": "90일 자동 갱신",
+      "teamSetup": "root CA를 팀원 OS 신뢰 루트 저장소에 1회 설치"
     }
   },
 

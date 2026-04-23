@@ -7,7 +7,8 @@
 #   docker compose --profile search up -d          # OpenSearch
 #   docker compose --profile monitor up -d         # Prometheus + Grafana + Loki + Tempo + Pyroscope
 #   docker compose --profile security up -d        # Keycloak + Vault
-#   docker compose --profile proxy up -d           # Caddy 리버스 프록시 (*.local 도메인)
+#   docker compose --profile proxy up -d           # Caddy 리버스 프록시 (+ CoreDNS 포함)
+#   docker compose --profile dns up -d             # CoreDNS 로컬 DNS 서버만
 #   docker compose --profile gitlab up -d          # GitLab EE (self-hosted SCM)
 #
 #   # 프로젝트별 조합
@@ -35,13 +36,32 @@ services:
     profiles: ["proxy", "all"]
     ports:
       - "80:80"
-      - "8888:8888"  # cir-forensic 정적 빌드 (LAN 팀원 접근용)
+      - "8443:8443"  # LAN 팀원 HTTPS (clipboard API secure context용, Caddy tls internal)
+      - "8888:8888"  # cir-forensic 정적 빌드 HTTP (캐시/호환용)
     volumes:
       - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${FORENSIC_DASHBOARD_DIST:-../../cir-forensic-ai-dashboard/dist}:/srv/cir-forensic-dashboard:ro
       - caddy-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  # CoreDNS — LAN 전용 로컬 DNS
+  # *.internal 도메인을 192.168.20.11로 해석, 그 외는 외부 DNS로 forward.
+  # 팀원은 자기 PC DNS에 192.168.20.11 추가하여 서비스 이름으로 접근.
+  #
+  # healthcheck 없음: distroless 이미지라 nslookup/curl 바이너리 부재.
+  # 외부 검증: `nslookup cir-forensic.internal 192.168.20.11`로 확인.
+  coredns:
+    image: coredns/coredns:1.11.3
+    container_name: coredns
+    restart: unless-stopped
+    profiles: ["dns", "proxy", "all"]
+    command: -conf /Corefile
+    ports:
+      - "53:53/udp"
+      - "53:53/tcp"
+    volumes:
+      - ./config/coredns/Corefile:/Corefile:ro
 
   # ════════════════════════════════════════════════
   #  DATABASE

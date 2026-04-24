@@ -242,3 +242,19 @@ main (릴리즈 전용, hook 보호)
                 ▼ (검증 통과, 사용자 릴리즈 지시)
         main  --no-ff merge + tag vX.Y.Z
 ```
+
+### Framework Integration
+
+16. **FRAMEWORK GRAIN FIRST**: 외부 프레임워크/라이브러리와 통합할 때는 그 프레임워크의 standard 패턴을 먼저 파악하고 grain에 맞춰 구현한다. "단순해 보이니 minimal로 가자"는 판단은 거의 항상 standard 경로보다 비싸진다.
+
+    **Pre-integration 체크리스트 (구현 시작 전):**
+    - 공식 예제 / 내장 컴포넌트 / plugin source 중 reference 구현체 **최소 2-3개** 읽기
+    - 프레임워크의 core assumption / invariant를 문서 또는 소스에서 확인 (예: "1 block = 1 editable scope", "single source of truth in Store", "lifecycle ordering")
+    - "minimal" 판단은 한 번은 버리고 standard 경로와 비교한 뒤 결정
+
+    **Anti-pattern 신호 (중단 + 재검토 필요):**
+    - 프레임워크 내부 동작을 연속적으로 우회하게 됨 (keyboard hijack, focus 강제 주입, event stopPropagation 체인, 내부 API 직접 호출 등)
+    - 매 fix가 또 다른 internal bypass를 요구
+    - "이번 한 번만 더 patch" 유혹
+
+    위 신호 감지 시 **sunk cost 인정, standard 패턴으로 재설계 결단**. 이미 투입한 공수보다 계속 우회했을 때의 총 비용이 훨씬 크다 (실제 BlockSuite 통합 사례에서 검증).

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📋 Convention 참고
+    url: https://github.com/leeseunghyeon-eralish/cir-forensic-ai-dashboard/blob/main/CLAUDE.md
+    about: Issue 작성 전 시리즈 정체성 / 브랜치 룰 / commit 컨벤션 확인.

@@ -1,0 +1,272 @@
+---
+name: release
+description: 릴리즈 ritual 자동 실행. milestone vX.Y.Z 의 모든 issue close 검증 → changelog 자동 생성 → PR open + merge --no-ff → tag → (multi-repo) container retag + Caddy + stable worktree 갱신 → milestone close + plan.json/memory archive 갱신. 사용자 검증/approve 단계는 명시적으로 멈추고 묻는다.
+allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
+---
+
+# `/release vX.Y.Z` — 릴리즈 ritual 자동
+
+릴리즈는 **빼먹으면 깨지는 의식**. CLAUDE.md 의 "릴리즈 ritual" 을 자동으로 순서대로 실행. **destructive 단계 전에는 반드시 사용자 confirm**.
+
+**Why**: 매 릴리즈마다 같은 순서로 같은 명령. 빼먹으면 stable 환경이 구 이미지로 운영되거나 milestone 이 닫히지 않거나 plan.json 이 stale 됨. 자동화로 사람 실수 제거.
+
+---
+
+## Args
+
+`$ARGUMENTS` — 필수: 릴리즈 태그
+- `v0.5.4` — 정규 minor release
+- `v0.5.3-hotfix` — semantic suffix hotfix release
+- `v0.7.0-rc1` — release candidate
+
+옵션 flag:
+- `--dry-run` — 실제 push/merge/tag 없이 검증만
+- `--skip-validation` — 사용자 검증 단계 스킵 (위험, 권장 X)
+- `--no-stable-update` — multi-repo worktree 패턴 사용 시 stable 갱신 스킵
+
+---
+
+## Phase 0 — Pre-flight
+
+```bash
+TAG="$1"  # 예: v0.5.4
+[[ -z "$TAG" ]] && { echo "❌ Usage: /release vX.Y.Z"; exit 1; }
+[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$ ]] || { echo "❌ Invalid tag format. Use vX.Y.Z or vX.Y.Z-suffix"; exit 1; }
+
+# 현재 branch = TAG 이름과 매칭? (semantic suffix 컨벤션 — feedback-branch-naming-version-suffix.md)
+CURRENT_BRANCH=$(git branch --show-current)
+echo "Current branch: $CURRENT_BRANCH"
+echo "Releasing: $TAG"
+
+# multi-repo 감지 — .claude/plan.json 의 sourceOfTruth.tasks 에서 multi-repo URL 추출
+if [[ -f .claude/plan.json ]] && grep -q "{dashboard,be,container}" .claude/plan.json; then
+  IS_MULTI_REPO=true
+  echo "Multi-repo project detected"
+fi
+
+# gh auth 확인
+gh auth status 2>&1 | grep -q "Logged in" || { echo "❌ gh CLI not logged in"; exit 1; }
+```
+
+---
+
+## Phase 1 — Milestone open issue 검증
+
+릴리즈 milestone 의 모든 issue 가 closed 상태여야 release 가능.
+
+```bash
+# Single repo
+OPEN_COUNT=$(gh issue list --milestone "$TAG" --state open --json number --jq 'length')
+
+# Multi repo
+if [[ "$IS_MULTI_REPO" == "true" ]]; then
+  TOTAL_OPEN=0
+  for repo in $REPOS; do
+    n=$(gh issue list --repo "$OWNER/$repo" --milestone "$TAG" --state open --json number --jq 'length')
+    echo "  $repo: $n open"
+    TOTAL_OPEN=$((TOTAL_OPEN + n))
+  done
+  OPEN_COUNT=$TOTAL_OPEN
+fi
+
+if [[ $OPEN_COUNT -gt 0 ]]; then
+  echo "❌ $OPEN_COUNT issue(s) still open in milestone $TAG"
+  echo "   Close them first or move to next milestone."
+  echo ""
+  echo "   gh issue list --milestone $TAG --state open"
+  exit 1
+fi
+
+echo "✅ All milestone $TAG issues closed"
+```
+
+→ 미해결 issue 있으면 멈춤. 사용자가 close 또는 다른 milestone 으로 옮김 후 재시도.
+
+---
+
+## Phase 2 — Changelog 자동 생성
+
+```bash
+# milestone 의 모든 closed issue 를 changelog 형태로
+gh issue list --milestone "$TAG" --state closed --limit 100 \
+  --json number,title,labels \
+  --jq '.[] | "- #\(.number) \(.title) [\(.labels | map(.name) | join(", "))]"' \
+  > /tmp/changelog-$TAG.md
+
+echo "Generated changelog:"
+cat /tmp/changelog-$TAG.md
+
+# multi-repo 면 모든 repo issue 합침
+```
+
+→ 사용자에게 changelog 보여주고 "OK?" 묻기.
+
+---
+
+## Phase 3 — Build / test 검증
+
+각 repo 별로:
+
+```bash
+# Dashboard / FE
+[[ -f package.json ]] && {
+  echo "→ npx tsc --noEmit"
+  npx tsc --noEmit || { echo "❌ tsc failed"; exit 1; }
+  echo "→ vite build"
+  npx vite build || { echo "❌ vite build failed"; exit 1; }
+}
+
+# BE / Kotlin
+[[ -f gradlew ]] && {
+  echo "→ ./gradlew build"
+  ./gradlew build || { echo "❌ gradle build failed"; exit 1; }
+}
+
+# Container / C++
+[[ -f Dockerfile ]] && {
+  echo "→ docker buildx build (verify only)"
+  docker buildx build --tag "test:$TAG" . || { echo "❌ docker build failed"; exit 1; }
+}
+```
+
+→ build 실패면 **반드시 멈춤**. 사용자에게 fix 요청.
+
+---
+
+## Phase 4 — 사용자 검증 단계 (명시적 confirm 필요)
+
+`AskUserQuestion`:
+
+```
+릴리즈 $TAG 의 사용자 검증 시나리오 통과했나?
+
+각 issue 의 Validation Status field 가 "Verified" 또는 "Released" 인가?
+(Project board 에서 milestone $TAG 필터 → Validation Status 확인)
+
+검증 안 된 issue 가 있으면 release 보류 권장.
+```
+
+옵션:
+- `Yes — release 진행`
+- `Wait — 검증 미진. close 보류 후 사용자 manual UAT`
+
+`--skip-validation` 플래그면 이 단계 스킵 (위험, 사용자 명시 시만).
+
+---
+
+## Phase 5 — PR 생성 + merge
+
+multi-repo + non-hotfix 면 각 repo PR 생성.
+
+```bash
+# PR body = changelog
+gh pr create --base main --head "$CURRENT_BRANCH" \
+  --title "Release $TAG" \
+  --body "$(cat <<EOF
+## $TAG Release
+
+$(cat /tmp/changelog-$TAG.md)
+
+## Validation
+- [x] Milestone issues 모두 close
+- [x] Build / tests 통과
+- [x] 사용자 검증 시나리오 통과
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+)" 2>&1 | tail -3
+
+# CI check 통과 대기
+gh pr checks --watch
+
+# 사용자 approve 대기 (실제로는 사용자가 GitHub UI 에서 승인)
+echo "Waiting for user approval on PR..."
+read -p "PR approved? (y/n) " ans
+[[ "$ans" != "y" ]] && exit 1
+
+# Merge --no-ff
+PR_NUM=$(gh pr view --json number --jq '.number')
+gh pr merge $PR_NUM --merge --delete-branch=false 2>&1 | tail -3
+```
+
+`--dry-run` 이면 PR 생성하지 않음.
+
+---
+
+## Phase 6 — Tag
+
+```bash
+git checkout main && git pull --ff-only
+git tag "$TAG"
+git push origin "$TAG"
+```
+
+multi-repo 면 모든 repo 에 동일 tag.
+
+---
+
+## Phase 7 — (multi-repo + worktree 패턴) Container retag + stable 갱신
+
+```bash
+# release-all.sh 가 있으면 사용 (CIR Forensic 패턴)
+if [[ -f scripts/release-all.sh ]]; then
+  ./scripts/release-all.sh "$TAG"
+elif [[ -d ../*-container && -f ../*-container/scripts/release-container.sh ]]; then
+  cd ../*-container
+  ./scripts/release-container.sh "$TAG"
+fi
+```
+
+`--no-stable-update` 면 스킵.
+
+→ 마지막에 사용자 manual: "stable BE 재시작 명령은 별도 ssh 또는 systemd"
+
+---
+
+## Phase 8 — Milestone close + plan.json + memory archive
+
+```bash
+# Milestone close
+for repo in $REPOS; do
+  MS_NUM=$(gh api "repos/$OWNER/$repo/milestones" --jq ".[] | select(.title==\"$TAG\") | .number")
+  [[ -n "$MS_NUM" ]] && gh api -X PATCH "repos/$OWNER/$repo/milestones/$MS_NUM" -f state=closed
+done
+
+# plan.json: currentSeries.lastReleased 갱신
+# memory/plan-archive-released.md: 1줄 요약 추가
+```
+
+`AskUserQuestion`: "이 release 의 1줄 요약을 alphabetical order 로 적어주세요" → memory/plan-archive-released.md 에 append.
+
+---
+
+## Phase 9 — Verification report
+
+```
+✅ Release $TAG 완료
+
+PR: $PR_URL
+Tag: $TAG (multi-repo: 3 repos tagged)
+Container: :stable + :$TAG retagged
+Stable worktree: 갱신 완료
+Milestone: closed
+Changelog issues: $N closed
+plan.json: lastReleased 갱신
+memory/plan-archive-released.md: 1줄 요약 추가
+
+다음 사용자 manual:
+- [필요시] stable BE 재시작 (port 8086)
+- [필요시] 다음 milestone 진입 — `git checkout -b vX.Y.Z+1-name`
+```
+
+---
+
+## 실패 시 rollback
+
+각 phase 실패 시 사용자에게 명시:
+- Phase 5 (PR merge) 실패: PR 만 남음, tag 안 됨. PR 닫고 issue 재검토.
+- Phase 6 (tag push) 실패: main merge 됬으나 tag 없음. `git tag $TAG && git push origin $TAG` 수동.
+- Phase 7 (container retag) 실패: tag 됬으나 stable 가 구 이미지. 수동 `release-container.sh $TAG` 재실행.
+- Phase 8 (milestone close) 실패: release 완료, milestone 만 open. 수동 close OK.
+
+destructive 작업은 모두 사용자 confirm 후. main rollback (revert merge) 은 사용자 명시 시만.

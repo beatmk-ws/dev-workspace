@@ -292,6 +292,92 @@ docker compose up -d  # postgres:5432 로 접속 (Docker 네트워크)
 
 ---
 
+## 6.5 Issue-driven Workflow 인프라 (필수, 새 추가)
+
+> **이 단계는 dev-workspace 의 핵심 가치.** 새 프로젝트가 시작부터 issue-driven workflow 로 운영되도록 git/issue 인프라를 자동 셋업.
+
+각 레포에서 (또는 PRIMARY_REPO 의 `/setup` skill 호출):
+
+### A. `.github/` 템플릿 배치
+
+각 레포에 `.github/` 디렉토리 생성 + 다음 파일 복사 (소스: `dev-workspace/templates/github/`):
+
+- `.github/pull_request_template.md` — Closes #N 필수 + Series checkbox + Priority + Validation status + Cross-repo + Test plan
+- `.github/ISSUE_TEMPLATE/bug.md` — Priority + Importance + Validation status + 검증 시나리오
+- `.github/ISSUE_TEMPLATE/feature.md` — Series + Priority + Importance + Acceptance criteria + Validation status
+- `.github/ISSUE_TEMPLATE/hotfix.md` — Release ritual checklist + 회귀 발생 릴리즈 명시
+- `.github/ISSUE_TEMPLATE/chore.md` — refactor/docs/build/deps/ci/convention 분류
+- `.github/ISSUE_TEMPLATE/config.yml` — blank issue 차단
+
+### B. `memory/feedback-*.md` 배치
+
+PRIMARY_REPO 의 `~/.claude/projects/<encoded>/memory/` 또는 프로젝트 `.claude/memory/` 에 4 + 1 파일 (소스: `dev-workspace/templates/memory/`):
+
+- `feedback-version-series-identity.md` — 시리즈 정체성 (사용자가 입력한 시리즈로 채움)
+- `feedback-cross-version-fix-branching.md` — 다른 시리즈 fix hotfix 분기
+- `feedback-branch-naming-version-suffix.md` — `vX.Y.Z-hotfix` 컨벤션
+- `feedback-issue-driven-workflow.md` — Refs/Closes #N 룰 + Validation 추적
+- `feedback-plan-vs-issue-source-of-truth.md` — Tasks=Issues, Phases=Milestones (multi-repo 만)
+- `MEMORY.md` — 위 파일들 인덱스
+
+### C. GitHub Labels (각 레포)
+
+```bash
+for repo in $REPOS; do
+  for label in bug feature hotfix chore docs api-contract \
+               P0-critical P1-high P2-medium P3-low \
+               series:v0.X.x series:v0.Y.x series:v0.Z.x \
+               track:<id1> track:<id2> track:<id3>; do
+    gh label create "$label" --repo "$GITHUB_ORG/$repo" --color "..." 2>/dev/null
+  done
+done
+```
+
+### D. GitHub Milestones (현재 + 다음 + 그 다음)
+
+```bash
+for repo in $REPOS; do
+  for ms in "v0.X.0:첫 release" "v0.X.1:다음 patch" "v0.Y.0:다음 시리즈"; do
+    title="${ms%%:*}"; desc="${ms#*:}"
+    gh api -X POST "repos/$GITHUB_ORG/$repo/milestones" -f title="$title" -f description="$desc"
+  done
+done
+```
+
+### E. GitHub Project + Custom fields
+
+```bash
+PROJECT_NUM=$(gh project create --owner "$GITHUB_ORG" --title "$SERVICE_NAME" --format json | jq -r '.number')
+gh project field-create $PROJECT_NUM --owner "$GITHUB_ORG" --name "Series" --data-type SINGLE_SELECT --single-select-options "v0.X.x,v0.Y.x,v0.Z.x"
+gh project field-create $PROJECT_NUM --owner "$GITHUB_ORG" --name "Track" --data-type SINGLE_SELECT --single-select-options "<track1>,<track2>,<track3>"
+gh project field-create $PROJECT_NUM --owner "$GITHUB_ORG" --name "Priority" --data-type SINGLE_SELECT --single-select-options "P0-critical,P1-high,P2-medium,P3-low"
+gh project field-create $PROJECT_NUM --owner "$GITHUB_ORG" --name "Validation Status" --data-type SINGLE_SELECT --single-select-options "Not Started,In Progress,Pending User Verification,Verified,Released"
+```
+
+→ Project URL 을 plan.json `sourceOfTruth.kanban` 에 기록.
+
+### F. Git commit-msg hook (강제 layer standard)
+
+각 레포에 `.githooks/commit-msg` 생성 (소스: `dev-workspace/templates/githooks/commit-msg`) + `git config core.hooksPath .githooks`. `Refs/Closes #N` 없는 commit reject.
+
+### G. GitHub Action `pr-issue-check` (강제 layer strict)
+
+각 레포에 `.github/workflows/pr-issue-check.yml` 배치 (소스: `dev-workspace/templates/github/workflows/pr-issue-check.yml`). PR body 에 `Closes #N` 없으면 merge gate 차단.
+
+### H. Skills 복사 (PRIMARY_REPO 또는 모든 레포)
+
+`dev-workspace/.claude/skills/` 의 4 skills 를 새 프로젝트 `.claude/skills/` 에 복사:
+- `setup/SKILL.md` — 재실행 / 다른 repo 추가 시
+- `release/SKILL.md` — `/release vX.Y.Z` 자동 ritual
+- `hotfix/SKILL.md` — `/hotfix vX.Y.Z` 자동 분기
+- `issue/SKILL.md` — `/issue <description>` 작업 중 새 issue 생성
+
+> **이 모든 단계는 PRIMARY_REPO 에서 `/setup` skill 호출 한 번으로 자동화됨**.
+> 6.5 의 A~H 는 `/setup` 의 phases 내부 구현.
+> Init 시 `/setup --milestones=v0.X.0,v0.X.1 --series=...` 식으로 호출.
+
+---
+
 ## 7. 실행 체크리스트
 
 ### MODE: full (새 프로젝트)

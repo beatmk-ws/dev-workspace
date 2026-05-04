@@ -2,8 +2,19 @@
 
 ## Overview
 
-Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라를 관리하는 메타 프로젝트.
-새 서비스를 개발할 때 이 프로젝트의 채팅 세션에서 초기화하면, 모든 레포가 일관된 Claude Code 구조로 셋업된다.
+Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라 + **issue-driven workflow 인프라 자동화** 메타 프로젝트.
+새 서비스를 개발할 때 이 프로젝트의 채팅 세션에서 초기화하면, 모든 레포가 일관된 Claude Code 구조 + GitHub Issues/Milestones/Project board + git/PR/Issue templates + commit-msg hook + GitHub Action 까지 셋업된다.
+
+## 4 Skills (`.claude/skills/`)
+
+| Skill | 호출 | 역할 |
+|---|---|---|
+| **`/setup`** | `/setup [--no-hooks] [--no-action] [--no-project] [--migrate-kanban=URL]` | 새 프로젝트 init 또는 기존 repo 마이그레이션. Memory + CLAUDE.md + .github/ + labels + milestones + Project + (옵션) git hook + Action 일괄. |
+| **`/issue`** | `/issue <description> [--milestone=X] [--repo=X] [--priority=PN] [--branch]` | 작업 중 새 idea 를 즉시 issue 화. 시리즈/milestone/priority/repo 자동 추측 + 사용자 confirm + Project 추가. |
+| **`/release`** | `/release vX.Y.Z [--dry-run]` | 릴리즈 ritual 자동: milestone close 검증 → changelog → PR → tag → container retag → stable. |
+| **`/hotfix`** | `/hotfix vX.Y.Z [--no-issue]` | 다른 시리즈 회귀 발견 시: stash → main → vX.Y.Z-hotfix 분기 → issue 생성. multi-repo 동시. |
+
+**templates/ 와 함께 사용**: `templates/PROJECT-INIT.md` 가 `/setup` skill 을 호출하여 git/issue 인프라까지 한 번에 init. 새 프로젝트는 dev-workspace 를 *참조*하지 X — 모든 인프라가 새 프로젝트에 self-contained 로 복사됨.
 
 ## Context Files
 
@@ -74,23 +85,31 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 
 ### 릴리즈 정책
 
-릴리즈는 사용자가 명시적으로 지시한 경우에만:
-1. feature 브랜치 커밋/푸시 완료 확인
-2. `git merge --no-ff` 로 main에 머지
-3. 시맨틱 버전 태그 (`v{major}.{minor}.{patch}`)
-4. `plan.json` phase를 `"status": "completed"` + `"releaseTag"` 업데이트
+릴리즈는 사용자가 명시적으로 지시한 경우에만 — `/release vX.Y.Z` skill 호출:
+1. milestone vX.Y.Z 의 모든 issue close 검증
+2. changelog 자동 생성 (closed issues)
+3. PR 생성 → CI check → 사용자 approve → `git merge --no-ff`
+4. 시맨틱 버전 태그 (`v{major}.{minor}.{patch}` 또는 `vX.Y.Z-hotfix` semantic suffix)
+5. multi-repo 면 모든 repo 동시 tag
+6. milestone close + plan.json `currentSeries.lastReleased` 갱신 + memory/plan-archive-released.md 1줄 추가
+
+자세한 ritual: `.claude/skills/release/SKILL.md`.
 
 ## Task Completion (작업 완료 규칙)
 
 매 작업 완료 시 반드시:
 1. 컨텍스트 업데이트: `.claude/context.json` (구조 변경 시)
-2. 플랜 업데이트: `.claude/plan.json` (task 상태 변경)
-3. 커밋 + 푸시
-4. `git status` 확인 -- unstaged/untracked 파일이 없는 상태
+2. 플랜 업데이트: `.claude/plan.json` (manifest only, currentSeries.next 등)
+3. **GitHub Issue 갱신**: Validation Status field 갱신, 완료 시 close (commit `Closes #N` 으로 자동)
+4. 커밋 + 푸시 (`Refs #N` 진행 중 / `Closes #N` 마지막 — 무조건 issue 참조)
+5. `git status` 확인 -- unstaged/untracked 파일이 없는 상태
 
 아래 상황에서는 절대 "완료"로 보고하지 않는다:
-- `.claude/*.json`이 변경사항을 반영하지 않은 상태
-- 커밋/푸시가 완료되지 않은 상태
+- 빌드/타입 체크 실패
+- `.claude/*.json` 미반영
+- 커밋/푸시 미완료
+- **Issue 참조 없는 commit**
+- 사용자 검증 시나리오 미진 (Validation Status="Pending User Verification" 으로 두고 close 보류)
 
 ## Code Change Policy
 

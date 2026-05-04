@@ -1,0 +1,39 @@
+#!/bin/sh
+# Issue-driven workflow — commit-msg hook
+# 모든 commit 메시지에 GitHub Issue 참조 (Refs/Closes/Fixes/Resolves #N) 강제.
+# 자세한 룰: memory/feedback-issue-driven-workflow.md
+#
+# 설치: git config core.hooksPath .githooks
+# Bypass (rare): commit --no-verify (권장 X)
+
+commit_msg=$(cat "$1")
+
+# Merge / Revert / Amend 자동 통과
+if echo "$commit_msg" | grep -qE "^(Merge|Revert|fixup!|squash!)"; then
+  exit 0
+fi
+
+# Refs / Closes / Fixes / Resolves #N 패턴 검증
+if echo "$commit_msg" | grep -qE "(Refs|Closes|Fixes|Resolves) #[0-9]+"; then
+  exit 0
+fi
+
+cat <<EOF >&2
+
+❌ Commit message must reference a GitHub Issue.
+
+   진행 중 commit:    Refs #N
+   마지막 commit:     Closes #N  (또는 Fixes/Resolves)
+
+   현재 메시지:
+   $(echo "$commit_msg" | head -3)
+
+   Issue 가 아직 없으면:
+     - /issue <description>  (Claude skill)
+     - gh issue create --title "..." --milestone vX.Y.Z
+
+   Convention: memory/feedback-issue-driven-workflow.md
+
+   Bypass (rare): --no-verify (권장 X — 강제 layer 우회)
+EOF
+exit 1

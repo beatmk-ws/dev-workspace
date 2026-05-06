@@ -177,16 +177,30 @@ infra: 인프라/Docker/CI 변경
 
 ### 강제 Layer (망각 방지)
 
-| Layer | 강제력 | 도입 단계 |
-|---|---|---|
-| memory + CLAUDE.md | advisory (Claude 망각 가능) | minimal |
-| `.github/` PR/Issue template | UI prompt | minimal |
-| `.githooks/commit-msg` | local 100% (모든 contributor) | standard |
-| GitHub Action `pr-issue-check` | PR merge gate 100% | strict |
-| GitHub branch protection (main) | main push gate 100% | strict (manual) |
-| Claude Code Hook PreToolUse on Bash | harness 차원 100% | paranoid |
+| Layer | 강제력 | 도입 단계 | 동작 |
+|---|---|---|---|
+| memory + CLAUDE.md | advisory (Claude 망각 가능) | minimal | 컨벤션 문서화. 기억 의존 |
+| `.github/` PR/Issue template | UI prompt | minimal | 사용자가 issue/PR 작성 시 자동 prompt |
+| `.githooks/commit-msg` | **local 100%** | standard | `Refs/Closes/Fixes/Resolves #N` 검증. 누락 시 reject. cross-repo `org/repo#N` 인식. bypass: `--no-verify` |
+| `.githooks/post-commit` | **local 100%** | standard | commit message 의 `#N` 추출 → 그 issue Project Status `Todo` → `In Progress` 자동 (idempotent — 이미 In Progress / Done 이면 skip). cross-repo refs 처리 |
+| `.claude/hooks/check-commit-issue.sh` (PreToolUse) | **Claude 100%** | paranoid | Claude 가 `git commit` 호출 직전 검증. commit-msg 보다 빠른 피드백 |
+| GitHub Action `pr-issue-check` | **PR merge gate 100%** | strict | PR body/title 에 issue ref 없으면 fail |
+| GitHub branch protection (main) | main push gate 100% | strict (사용자 UI manual) | private repo 는 GitHub Pro 필요. 대체: 컨벤션 + PR Action |
 
-새 프로젝트 setup 시 `/setup` skill 호출 → 위 layer 일괄 도입 (강제 수준 선택 가능).
+**Active enforcement = standard + paranoid + strict** (template 기본 적용). 새 프로젝트 `/setup` 시 위 4 layer 일괄 도입.
+
+**중요 컨벤션 — `Closes #N` multi-issue**:
+- `Closes #16 #17 #19` 한 줄에 여러 #N 은 GitHub auto-close 가 첫 1-2개만 처리.
+- 정석: `Closes #16, Closes #17, Closes #19` (각 keyword 분리) 또는 줄바꿈.
+- 우리 hook + Action regex 는 잡지만 GitHub auto-close 만 못 잡음.
+
+**Bootstrap (각 repo)**:
+```
+git config core.hooksPath .githooks    # commit-msg + post-commit hook 활성
+bash .claude/hooks/bootstrap-project-cache.sh   # post-commit 첫 호출 시 자동 (수동 호출도 가능)
+```
+
+`/setup` skill 이 자동 적용. dashboard 는 plan.json 의 `sourceOfTruth.kanban` 사용. BE/container 같이 minimal config repo 는 `.claude/project-config.json` 의 `kanban` 사용 (template: `templates/claude-config/project-config.template.json`).
 
 ### 릴리즈 정책
 

@@ -356,13 +356,45 @@ gh project field-create $PROJECT_NUM --owner "$GITHUB_ORG" --name "Validation St
 
 → Project URL 을 plan.json `sourceOfTruth.kanban` 에 기록.
 
-### F. Git commit-msg hook (강제 layer standard)
+### F. Git hooks — commit-msg + post-commit (강제 layer standard)
 
-각 레포에 `.githooks/commit-msg` 생성 (소스: `dev-workspace/templates/githooks/commit-msg`) + `git config core.hooksPath .githooks`. `Refs/Closes #N` 없는 commit reject.
+각 레포에 `.githooks/` 생성 (소스: `dev-workspace/templates/githooks/`) + `git config core.hooksPath .githooks` 설정. 두 hook 활성:
+
+- `commit-msg` — `Refs/Closes/Fixes/Resolves #N` 없는 commit reject. cross-repo `org/repo#N` 인식. bypass: `--no-verify` (권장 X).
+- `post-commit` — commit message 의 `#N` 추출 → 그 issue 의 Project Status `Todo` → `In Progress` 자동 (idempotent — 이미 In Progress / Done 이면 skip). cross-repo refs 처리. cache 부재 시 자동 bootstrap.
+
+```bash
+for repo in $REPOS; do
+  cd ${BASE_DIR}/${repo}
+  mkdir -p .githooks .claude/hooks
+  cp ${DEV_WORKSPACE}/templates/githooks/commit-msg .githooks/
+  cp ${DEV_WORKSPACE}/templates/githooks/post-commit .githooks/
+  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/bootstrap-project-cache.sh .claude/hooks/
+  chmod +x .githooks/* .claude/hooks/*.sh
+  git config core.hooksPath .githooks
+  # PRIMARY repo (full plan.json 가짐) 가 아니면 project-config.json 도 복사
+  if [[ "$repo" != "$PRIMARY_REPO" ]]; then
+    cp ${DEV_WORKSPACE}/templates/claude-config/project-config.template.json .claude/project-config.json
+    sed -i "s|{{GITHUB_OWNER}}|${GITHUB_ORG}|g; s|{{PROJECT_NUMBER}}|${PROJECT_NUM}|g" .claude/project-config.json
+  fi
+done
+```
+
+### F2. Claude PreToolUse hook — check-commit-issue (강제 layer paranoid)
+
+각 레포의 `.claude/hooks/check-commit-issue.sh` + `.claude/settings.json` PreToolUse 등록. Claude 가 `git commit` 호출 직전 검증. commit-msg 보다 빠른 피드백 (Bash tool 실행 자체 차단).
+
+```bash
+for repo in $REPOS; do
+  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/check-commit-issue.sh ${BASE_DIR}/${repo}/.claude/hooks/
+  chmod +x ${BASE_DIR}/${repo}/.claude/hooks/check-commit-issue.sh
+done
+# settings.json 의 PreToolUse Bash matcher 에 entry 추가 (templates/claude-config/settings.template.json 에 이미 포함)
+```
 
 ### G. GitHub Action `pr-issue-check` (강제 layer strict)
 
-각 레포에 `.github/workflows/pr-issue-check.yml` 배치 (소스: `dev-workspace/templates/github/workflows/pr-issue-check.yml`). PR body 에 `Closes #N` 없으면 merge gate 차단.
+각 레포에 `.github/workflows/pr-issue-check.yml` 배치 (소스: `dev-workspace/templates/github/workflows/pr-issue-check.yml`). PR body/title 에 `Closes/Refs #N` 없으면 merge gate 차단. cross-repo `org/repo#N` 인식.
 
 ### H. Skills 복사 (PRIMARY_REPO 또는 모든 레포)
 

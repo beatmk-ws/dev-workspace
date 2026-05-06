@@ -19,8 +19,9 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
           TITLE: ${{ github.event.pull_request.title }}
         run: |
-          # Body 또는 title 에서 issue 참조 확인
-          if echo "$BODY $TITLE" | grep -qE "(Closes|Fixes|Resolves|Refs) #[0-9]+"; then
+          # Body 또는 title 에서 issue 참조 확인. Cross-repo `ORG/REPO#N` 도 인식.
+          # `Refs #16 #22` 같이 keyword 1개 + #N 여러 개 패턴도 OK.
+          if echo "$BODY $TITLE" | grep -qiE "(Closes|Fixes|Resolves|Refs)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?(\s*#[0-9]+)+"; then
             echo "✅ PR references an issue"
             exit 0
           fi
@@ -30,7 +31,8 @@ jobs:
 
             진행 중 PR:        Refs #N
             완료 PR:           Closes #N  (머지 시 issue 자동 close)
-            여러 issue:        Closes #N, Closes #M
+            여러 issue:        Closes #N #M  또는  Closes #N, Closes #M
+            Cross-repo:        Closes ORG/REPO#N
 
           PR template (.github/pull_request_template.md) 가 자동 prompt.
 
@@ -45,17 +47,31 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          # 참조된 issue 번호 추출
-          ISSUES=$(echo "$BODY" | grep -oE "(Closes|Fixes|Resolves|Refs) #[0-9]+" | grep -oE "[0-9]+" | sort -u)
+          # Same-repo 와 cross-repo refs 분리 추출.
+          # Same-repo: `Closes #N` (no org/repo prefix → current $REPO)
+          # Cross-repo: `Closes ORG/REPO#N`
+          REFS=$(echo "$BODY" \
+            | grep -ioE "(Closes|Fixes|Resolves|Refs)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?(\s*#[0-9]+)+" \
+            | grep -oE "([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?#[0-9]+" \
+            | sort -u)
 
-          for n in $ISSUES; do
-            STATE=$(gh issue view "$n" --repo "$REPO" --json state --jq .state 2>/dev/null) || {
-              echo "::warning::Referenced #$n not found in $REPO (might be in another repo, OK if multi-repo)"
+          while IFS= read -r ref; do
+            [ -z "$ref" ] && continue
+            if echo "$ref" | grep -qE "^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+#[0-9]+$"; then
+              # Cross-repo
+              REF_REPO=$(echo "$ref" | sed 's|#.*||')
+              N=$(echo "$ref" | sed 's|.*#||')
+            else
+              REF_REPO="$REPO"
+              N=$(echo "$ref" | sed 's|.*#||')
+            fi
+            STATE=$(gh issue view "$N" --repo "$REF_REPO" --json state --jq .state 2>/dev/null) || {
+              echo "::warning::Referenced $REF_REPO#$N not found"
               continue
             }
             if [ "$STATE" = "OPEN" ]; then
-              echo "✅ Issue #$n is OPEN"
+              echo "✅ $REF_REPO#$N is OPEN"
             else
-              echo "::warning::Issue #$n is $STATE — PR will close an already-closed issue"
+              echo "::warning::$REF_REPO#$N is $STATE — PR will close an already-closed issue"
             fi
-          done
+          done <<< "$REFS"

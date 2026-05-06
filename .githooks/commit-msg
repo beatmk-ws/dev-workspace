@@ -1,39 +1,42 @@
-#!/bin/sh
-# Issue-driven workflow — commit-msg hook
-# 모든 commit 메시지에 GitHub Issue 참조 (Refs/Closes/Fixes/Resolves #N) 강제.
+#!/usr/bin/env bash
+# commit-msg — Issue-driven workflow validation
+#
+# 모든 commit message 에 GitHub Issue 참조 (Refs/Closes/Fixes/Resolves #N) 강제.
 # 자세한 룰: memory/feedback-issue-driven-workflow.md
 #
 # 설치: git config core.hooksPath .githooks
-# Bypass (rare): commit --no-verify (권장 X)
+# Bypass (rare): commit --no-verify (권장 X — issue tracking 우회)
+#
+# Cross-repo 참조도 인식: `Closes ORG/REPO#N` 또는 `Closes #N`
 
-commit_msg=$(cat "$1")
+set -uo pipefail
 
-# Merge / Revert / Amend 자동 통과
+commit_msg=$(cat "$1" 2>/dev/null || true)
+
+# Merge / Revert / fixup / squash commit 자동 통과 (auto-generated, no manual #N expected)
 if echo "$commit_msg" | grep -qE "^(Merge|Revert|fixup!|squash!)"; then
   exit 0
 fi
 
-# Refs / Closes / Fixes / Resolves #N 패턴 검증
-if echo "$commit_msg" | grep -qE "(Refs|Closes|Fixes|Resolves) #[0-9]+"; then
+# Refs/Closes/Fixes/Resolves #N 패턴 검증 (cross-repo `org/repo#N` 도 OK)
+if echo "$commit_msg" | grep -qiE "(Refs|Closes|Fixes|Resolves)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?[ ]*#[0-9]+"; then
   exit 0
 fi
 
-cat <<EOF >&2
+cat <<'EOF' >&2
 
-❌ Commit message must reference a GitHub Issue.
+❌ Commit message 가 GitHub Issue 를 참조해야 합니다.
 
-   진행 중 commit:    Refs #N
-   마지막 commit:     Closes #N  (또는 Fixes/Resolves)
-
-   현재 메시지:
-   $(echo "$commit_msg" | head -3)
+   진행 중 commit:    Refs #N      (또는 Refs ORG/REPO#N)
+   마지막 commit:     Closes #N    (또는 Fixes/Resolves)
 
    Issue 가 아직 없으면:
-     - /issue <description>  (Claude skill)
-     - gh issue create --title "..." --milestone vX.Y.Z
+     - /issue <description>            (Claude skill)
+     - gh issue create --title "..."   (manual)
 
    Convention: memory/feedback-issue-driven-workflow.md
+   Status flip: post-commit hook 이 #N → "In Progress" 자동 전이
 
-   Bypass (rare): --no-verify (권장 X — 강제 layer 우회)
+   Bypass (rare, 권장 X): --no-verify
 EOF
 exit 1

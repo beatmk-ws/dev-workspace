@@ -709,76 +709,63 @@ gh project field-create $PROJECT --owner "$OWNER" --name "Validation Status" --d
 
 ---
 
-## Phase 7 — Git commit-msg hook (standard 이상)
+## Phase 7 — Git hooks: commit-msg + post-commit (standard 이상)
 
-각 repo 에 native git hook 또는 Husky 설정.
-
-### Native git hook (의존성 0)
+각 repo 에 dev-workspace/templates/githooks/ 의 hook 두 개 설치 + bootstrap script. cross-repo 지원 + Status auto-flip 까지 포함.
 
 ```bash
-mkdir -p .githooks
-cat > .githooks/commit-msg <<'EOF'
-#!/bin/sh
-# /setup 가 설치한 commit-msg hook — issue 참조 강제
-# 자세한 룰은 memory/feedback-issue-driven-workflow.md
+DEV_WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"  # /setup skill 호출 시 dev-workspace root
 
-commit_msg=$(cat "$1")
-
-# 합법적인 commit 형식:
-# - Refs #N (진행 중)
-# - Closes #N / Fixes #N / Resolves #N (마지막)
-# - merge commits / revert commits 는 자동 통과
-# - amend / rebase 도 통과
-if echo "$commit_msg" | grep -qE "^(Merge|Revert)"; then
-  exit 0
-fi
-
-if echo "$commit_msg" | grep -qE "(Refs|Closes|Fixes|Resolves) #[0-9]+"; then
-  exit 0
-fi
-
-echo "❌ Commit message must reference a GitHub Issue."
-echo "   - Use 'Refs #N' for in-progress commits"
-echo "   - Use 'Closes #N' (or Fixes/Resolves) for the last commit"
-echo ""
-echo "   If you really need to bypass (rare), use --no-verify."
-echo "   Convention: memory/feedback-issue-driven-workflow.md"
-exit 1
-EOF
-chmod +x .githooks/commit-msg
-git config core.hooksPath .githooks
+for repo in $REPOS; do
+  cd ${BASE_DIR}/${repo}
+  mkdir -p .githooks .claude/hooks
+  
+  # 1. commit-msg — Refs/Closes #N 검증 (cross-repo `org/repo#N` 인식)
+  cp ${DEV_WORKSPACE}/templates/githooks/commit-msg .githooks/
+  
+  # 2. post-commit — Status auto-flip (Todo → In Progress, idempotent)
+  cp ${DEV_WORKSPACE}/templates/githooks/post-commit .githooks/
+  
+  # 3. bootstrap script — post-commit 첫 호출 시 자동 실행 (.project-cache.json 생성)
+  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/bootstrap-project-cache.sh .claude/hooks/
+  
+  # 4. PRIMARY 가 아닌 repo (full plan.json 없음) 면 project-config.json 도 추가
+  if [[ "$repo" != "$PRIMARY_REPO" ]]; then
+    cp ${DEV_WORKSPACE}/templates/claude-config/project-config.template.json .claude/project-config.json
+    sed -i "s|{{GITHUB_OWNER}}|${GITHUB_ORG}|g; s|{{PROJECT_NUMBER}}|${PROJECT_NUM}|g" .claude/project-config.json
+  fi
+  
+  chmod +x .githooks/* .claude/hooks/*.sh
+  git config core.hooksPath .githooks
+done
 ```
 
-→ commit 시점부터 issue # 없으면 reject.
+→ commit 시점부터 issue # 없으면 reject (commit-msg). 그 후 post-commit 이 자동으로 Project Status 를 Todo → In Progress flip.
+
+### 동작 검증
+
+```bash
+cd ${BASE_DIR}/${PRIMARY_REPO}
+# 의도적 잘못된 commit (issue # 없이) — reject 검증
+echo "test" > /tmp/test.txt && git add /tmp/test.txt 2>/dev/null
+echo "bare commit" | git commit -F - || echo "✅ commit-msg rejected"
+git rm /tmp/test.txt 2>/dev/null
+```
 
 ---
 
 ## Phase 8 — GitHub Action (strict 이상)
 
-`.github/workflows/pr-issue-check.yml`:
+`templates/github/workflows/pr-issue-check.yml` 을 각 repo 의 `.github/workflows/` 로 복사. PR body/title 에 `Closes/Refs #N` 없으면 fail. cross-repo `org/repo#N` + multi-#N (`Closes #16 #17`) 인식.
 
-```yaml
-name: PR Issue Reference Check
-on:
-  pull_request:
-    types: [opened, edited, synchronize, reopened]
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Verify PR body has issue reference
-        env:
-          BODY: ${{ github.event.pull_request.body }}
-        run: |
-          if echo "$BODY" | grep -qE "(Closes|Fixes|Resolves|Refs) #[0-9]+"; then
-            echo "✅ PR references an issue"
-            exit 0
-          else
-            echo "::error::PR body must contain 'Closes #N' or 'Refs #N'"
-            echo "Convention: memory/feedback-issue-driven-workflow.md"
-            exit 1
-          fi
+```bash
+for repo in $REPOS; do
+  mkdir -p ${BASE_DIR}/${repo}/.github/workflows
+  cp ${DEV_WORKSPACE}/templates/github/workflows/pr-issue-check.yml ${BASE_DIR}/${repo}/.github/workflows/
+done
 ```
+
+→ PR open/edit/synchronize/reopened 시 자동 실행. 참조된 issue 가 closed 면 warning. branch protection (Phase 9) 결합 시 100% 강제.
 
 ---
 
@@ -807,44 +794,33 @@ multi-repo 면 모든 repo 에 동일 적용.
 
 ---
 
-## Phase 10 — Claude Code Hook (paranoid)
+## Phase 10 — Claude Code PreToolUse Hook (paranoid)
 
-`.claude/settings.json` 에 PreToolUse hook 추가:
+`.claude/hooks/check-commit-issue.sh` (template: `dev-workspace/templates/claude-config/hooks/check-commit-issue.sh`) 복사 + `.claude/settings.json` 의 PreToolUse Bash matcher 에 entry 추가.
 
+```bash
+for repo in $REPOS; do
+  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/check-commit-issue.sh ${BASE_DIR}/${repo}/.claude/hooks/
+  chmod +x ${BASE_DIR}/${repo}/.claude/hooks/check-commit-issue.sh
+done
+# settings.json 의 PreToolUse Bash matcher 에 이미 entry 포함됨
+# (templates/claude-config/settings.template.json 참조 — git commit* 패턴 매칭)
+```
+
+`templates/claude-config/settings.template.json` 의 PreToolUse 섹션:
 ```json
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node $CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.js",
-            "matcher_pattern": "^git commit"
-          }
-        ]
-      }
-    ]
-  }
+  "matcher": "Bash",
+  "hooks": [
+    { "type": "command", "if": "Bash(git *)",        "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",   "timeout": 10 },
+    { "type": "command", "if": "Bash(git commit*)",  "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"", "timeout": 10 }
+  ]
 }
 ```
 
-`.claude/hooks/check-commit-issue.js`:
-```javascript
-const input = require('fs').readFileSync(0, 'utf8');
-const data = JSON.parse(input);
-const cmd = data.tool_input.command || '';
-// commit 메시지에 -m "..." 패턴 추출
-const match = cmd.match(/-m\s+["'][\s\S]*?(Refs|Closes|Fixes|Resolves)\s+#\d+/);
-if (!match) {
-  console.error("❌ git commit must reference an issue (Refs/Closes #N).");
-  process.exit(2);  // exit code 2 = block tool execution
-}
-process.exit(0);
-```
+→ Claude 가 git commit 호출 직전 hook 검증. commit-msg hook 보다 빠른 피드백 (Claude UI 에 reject 즉시 표시 + Bash tool 실행 자체 차단). bypass: `--no-verify` (commit-msg hook 도 같이 skip 됨).
 
-→ Claude 가 git commit 호출 직전에 hook 이 검증. 망각 100% 방지 (harness 차원).
+검증된 7 case: bare reject / Refs #N pass / cross-repo / Merge auto-pass / amend / --no-verify / heredoc.
 
 ---
 

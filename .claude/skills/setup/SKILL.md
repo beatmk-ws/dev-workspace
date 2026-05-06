@@ -1,0 +1,889 @@
+---
+name: setup
+description: 새 프로젝트 또는 기존 repo 에 issue-driven workflow 인프라를 일괄 구축. CLAUDE.md 컨벤션 / 시리즈 정체성 / GitHub Issues+Milestones+Project board / PR+Issue templates (priority/validation/importance 포함) / git commit-msg hook / GitHub Action (PR issue-link 강제) / branch protection 가이드 + 기존 kanban/메모를 issue 로 마이그레이션. memory feedback 4건 + CLAUDE.md 자동 삽입.
+allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
+---
+
+# `/setup` — Issue-driven Workflow Setup
+
+새 프로젝트 또는 기존 repo 에 다음 인프라를 일괄 구축한다:
+
+1. **시리즈 정체성** 컨벤션 (semver train-local versioning + maintenance branches)
+2. **Issue-driven workflow** — 모든 commit/PR 이 GitHub Issue 와 1:1
+3. **GitHub 인프라** — Labels / Milestones / Project board (Series/Track/Priority/Validation 커스텀 필드)
+4. **PR/Issue templates** with priority/validation/importance fields
+5. **3중 강제 layer** — memory(advisory) + git commit-msg hook(100% local) + GitHub Action(100% PR gate) + branch protection(100% main gate)
+6. **CLAUDE.md** 컨벤션 자동 삽입
+7. **기존 kanban/노트 → issue** 마이그레이션 (선택)
+
+**Why this exists**: 단순 프롬프트나 CLAUDE.md 만으론 긴 세션에서 망각 발생. Memory + hook + GitHub Action 3 layer 결합 시 Claude / 사용자 manual / 외부 contributor 누구도 우회 불가능. 새 프로젝트마다 매번 같은 셋업 반복하는 노동 제거.
+
+---
+
+## Args
+
+- `$ARGUMENTS` — optional flags:
+  - `--no-hooks` — git commit-msg hook 스킵 (advisory layer 만)
+  - `--no-action` — GitHub Action 스킵
+  - `--no-project` — GitHub Project board 스킵 (Issues/Milestones 만)
+  - `--migrate-kanban=<url>` — 기존 외부 kanban URL → 사용자에게 카드 list 받아 issue 일괄 생성
+
+---
+
+## Phase 0 — Pre-flight checks
+
+순서대로 실행하고 실패하면 사용자에게 알림 + 멈춤.
+
+```bash
+# 1. git repo 확인
+git rev-parse --git-dir > /dev/null 2>&1 || { echo "❌ Not a git repo. cd into a repo first."; exit 1; }
+
+# 2. gh CLI 인증 + 필요한 scope
+gh auth status 2>&1 | grep -q "Logged in" || { echo "❌ gh CLI not logged in. Run: gh auth login"; exit 1; }
+gh auth status 2>&1 | grep -q "project" || {
+  echo "⚠ gh token 에 project scope 없음. project board 설정 위해 필요:"
+  echo "  사용자가 먼저 실행: gh auth refresh -s project"
+  echo "  완료 후 /setup 재시작"
+  # --no-project 플래그 있으면 계속, 없으면 멈춤
+}
+
+# 3. remote origin 확인 (issue 생성 위해 필요)
+ORIGIN=$(git remote get-url origin 2>/dev/null) || { echo "❌ origin remote 없음. git remote add origin ..."; exit 1; }
+OWNER=$(echo "$ORIGIN" | sed -E 's|.*[:/]([^/]+)/[^/]+$|\1|' | sed 's/\.git$//')
+REPO=$(echo "$ORIGIN" | sed -E 's|.*/([^/]+)$|\1|' | sed 's/\.git$//')
+echo "✓ Repo: $OWNER/$REPO"
+```
+
+---
+
+## Phase 1 — Interactive Q&A (사용자 결정 필요)
+
+`AskUserQuestion` 으로 다음을 묻고 답을 변수에 저장. 한 번에 모두 묻지 말고 의미 단위로 그룹화.
+
+### Q1: 프로젝트 정체성
+
+```
+프로젝트 이름과 한 줄 설명은? (예: "CIR Forensic AI — 클라우드 포렌식 분석 플랫폼")
+```
+
+### Q2: Multi-repo 여부
+
+```
+이 프로젝트가 단일 repo 인가, multi-repo 인가?
+- single — 이 repo 만
+- multi — 추가로 BE / Container / CDK / dashboard 등 여러 repo
+  → 각 repo 의 OWNER/NAME 을 모두 입력 (한 줄에 하나)
+```
+
+→ multi 면 모든 repo 에 동일 인프라 (labels/milestones/templates) 복제.
+
+### Q3: 시리즈 정체성
+
+```
+이 프로젝트의 minor 버전 시리즈 정체성을 정의. 각 시리즈는 한 가지 정체성만 가짐.
+3 개 이상 정의 권장 (현재 + 다음 + 그 다음 메이저 트랙):
+
+예시:
+  v0.X.x = 백엔드 코어 기능
+  v0.Y.x = 프론트엔드 UX 개선
+  v0.Z.x = 성능 overhaul
+
+당신 프로젝트의 시리즈:
+- v0.?.x = ?
+- v0.?.x = ?
+- v0.?.x = ?
+```
+
+→ 시리즈 정체성을 memory 에 기록 + CLAUDE.md 에 인용 + label `series:v0.X.x` 자동 생성.
+
+### Q4: 현재 진행 / 다음 milestone
+
+```
+현재 진행 중 / 다음 release milestone:
+- 현재 활성: v0.?.? (in progress 인 작업이 들어갈 milestone)
+- 다음: v0.?.? (계획 중)
+- 그 다음: v0.?.? (장기)
+
+각 milestone 의 한 줄 description (사용자 release notes 기반).
+```
+
+→ milestone 일괄 생성.
+
+### Q5: 강제 layer 수준
+
+```
+어느 강제 layer 까지 도입?
+- minimal — memory + CLAUDE.md + PR/Issue template (advisory only)
+- standard — minimal + git commit-msg hook (local 100% 강제, 모든 contributor)
+- strict — standard + GitHub Action (PR issue-link 검증) + branch protection 가이드
+- paranoid — strict + Claude Code Hook (PreToolUse on Bash for git commit, harness 차원)
+```
+
+→ 사용자 선택에 따라 Phase 6+7 skip 여부 결정.
+
+### Q6: 기존 칸반/노트 마이그레이션
+
+```
+기존에 외부 kanban/노트/spreadsheet 에 작성한 작업 list 가 있나?
+- yes — 카드 내용 붙여넣기 (한 줄 = 한 카드, 컬럼 헤더 = milestone 힌트)
+- no — 빈 milestone 으로 시작
+```
+
+→ yes 면 사용자 입력 파싱 → issue 일괄 생성. 컬럼명에서 milestone 추론, 항목 내용에서 priority/series 추론. 모호한 건 사용자에게 재질문.
+
+---
+
+## Phase 2 — Memory feedback 4 + 1 건 작성
+
+사용자 home 의 `~/.claude/projects/<project-encoded-path>/memory/` 에 (또는 프로젝트 `.claude/memory/`) 4 + 1 파일 생성. 내용은 [Phase 1 답] 으로 채움.
+
+**파일 1**: `feedback-version-series-identity.md`
+```markdown
+---
+name: 버전 시리즈 정체성
+description: 각 minor 시리즈 = 한 가지 정체성. 정체성 다른 작업은 다른 시리즈로 분리.
+type: feedback
+---
+
+각 minor 시리즈는 **한 가지 정체성** 만 가진다.
+
+## 현재 확정된 시리즈
+| 시리즈 | 정체성 | 상태 |
+|---|---|---|
+| v0.X.x | [Q3 답] | [Q4 답] |
+| v0.Y.x | [Q3 답] | [Q4 답] |
+| v0.Z.x | [Q3 답] | [Q4 답] |
+
+## Why
+정체성 섞이면 release notes / hotfix 분기 / kanban 그루핑 / 사용자 커뮤니케이션
+모두 혼란. minor = 한 정체성 = release artifact 한 묶음 (changelog 1줄 요약 가능).
+
+## How to apply
+- 작업 시작 시 어느 시리즈 정체성에 속하는지 먼저 판단
+- 다른 시리즈 정체성이면 feedback-cross-version-fix-branching.md 룰 따라 hotfix 분기
+- 새 minor 시리즈 진입 시 정체성을 plan.json + 이 메모리에 둘 다 명시 (사후 정의 금지)
+- 정체성 모호한 작업은 사용자에게 명시적 질문, 추측 금지
+```
+
+**파일 2**: `feedback-cross-version-fix-branching.md`
+```markdown
+---
+name: 다른 시리즈 fix 발견 시 hotfix 분기
+description: 작업 중 다른 시리즈/이전 버전 fix 발견 시 hotfix 분기 + 양쪽 머지.
+type: feedback
+---
+
+## 룰
+
+### ❌ 금지: 현재 작업 브랜치에 그냥 추가 (release scope mixed)
+
+### ✅ 옵션 A — 다른 시리즈 fix
+```
+현재: v0.6.3-edit-toolbar (workspace 작업)
+발견: v0.5.3 의 회귀
+
+→ git stash
+→ git checkout main && git pull
+→ git checkout -b vX.Y.Z-hotfix  (4 repo 동명, no `feature/` prefix)
+→ fix → commit (Refs/Closes #N) → push
+→ 검증 → main merge --no-ff + tag vX.Y.Z-hotfix
+→ 현재 작업 브랜치로 돌아와 main merge (rebase 또는 merge)
+→ git stash pop → 작업 계속
+```
+
+### ✅ 옵션 B — 같은 시리즈 작은 fix
+- 현재 작업에 흡수 OK (단 commit 분리)
+
+### ✅ 옵션 C — 같은 시리즈 큰 fix
+- 현재 멈추고 minor 버전 올림 (v0.5.4 → v0.5.5)
+```
+
+**파일 3**: `feedback-branch-naming-version-suffix.md`
+```markdown
+---
+name: 브랜치/태그 컨벤션 — semantic suffix
+description: hotfix/stable 등 부가 트랙은 patch number bump 대신 vX.Y.Z-{suffix}. 브랜치명=태그명 1:1.
+type: feedback
+---
+
+부가 트랙 (hotfix, stable, RC 등) 브랜치/태그는 **semantic suffix**:
+
+- ✅ `v0.5.3-hotfix` (브랜치) → `v0.5.3-hotfix` (태그)
+- ✅ `v0.5.3-stable` (worktree 안정 트랙)
+- ✅ `v0.5.4-rc1` (release candidate)
+- ❌ `feature/v0.5.3-hotfix` (feature/ prefix 금지)
+- ❌ `v0.5.3.1` (4-segment patch number 금지 — semver 적으로 정식 release 카운트로 보임)
+
+## Maintenance branch (multi-train 패턴)
+
+semver 는 train-local 버전 증가만 보장. global 시간순 monotonic 은 보장 X.
+업계 표준 (Node.js LTS / Linux kernel / Python 3.11 vs 3.12).
+
+```
+main                       = highest 시리즈 head
+release-0.5                = v0.5.x long-lived 유지보수
+release-0.6                = v0.6.x long-lived
+release-0.7                = v0.7.x long-lived
+```
+
+각 train 에서 hotfix/feature → 그 train 의 다음 patch tag (v0.5.5, v0.7.8 등).
+v0.7.8 이 v0.9.0 *후*에 나오는 것 = 정상. train 별로 독립 timeline.
+```
+
+**파일 4**: `feedback-issue-driven-workflow.md`
+```markdown
+---
+name: Issue-driven workflow
+description: 모든 작업 = GitHub Issue 1:1. commit/PR 에 Refs/Closes #N 무조건. 강제 layer 점진 도입.
+type: feedback
+---
+
+## 룰
+
+### 새 작업 시작 시
+1. **코드 작업 *전* `gh issue create`** — 사용자 요청 받자마자
+2. issue 에 채울 필드:
+   - title: `[v0.X.Y] 작업 요약`
+   - body: Why / What / Scope / Acceptance / **Priority (P0~P3)** / **Validation Status**
+   - milestone: 시리즈 다음 release
+   - label: bug / feature / hotfix / chore / `series:v0.X.x` / `track:*`
+3. issue 번호 받아서 작업 시작
+
+### 작업 중 새 이슈 발견
+- 현재 issue 와 다른 이슈면 **즉시 별도** `gh issue create`
+- 한 issue 에 여러 fix 섞지 X
+- 사용자가 추가 ask 하면 → 새 issue 또는 같은 issue refs
+
+### Commit
+- 모든 commit 에 `Refs #N` (진행 중) 또는 `Closes #N` (마지막)
+- 예외 X — chore commit 도 issue 묶어서 close
+- Multi-repo: 각 repo 에 동일 title issue 생성 + cross-reference
+
+### PR
+- PR body 에 `Closes #N` 무조건
+- multi-issue: `Closes #N, Closes #M`
+- PR template 자동 prompt
+
+### Validation 추적
+- 매 작업의 Acceptance criteria 가 검증되면 issue 의 Validation Status field 갱신
+- 사용자에게 "검증 시나리오 통과?" 질문 후 close
+- 검증 미진이면 close 보류 + Validation Status="Pending User Verification"
+
+### Priority 제안
+- 작업 시작 시 Claude 가 P0~P3 추천 (근거: 보안/사용자 워크플로 차단/단순 nice-to-have)
+- 사용자 동의 후 issue 의 Priority field 채움
+- Backlog 정리 시 priority 기반 sort
+
+## 강제 layer
+| Layer | 강제력 | 도입 단계 |
+|---|---|---|
+| memory + CLAUDE.md | advisory (Claude 망각 가능) | minimal |
+| PR/Issue template | UI prompt | minimal |
+| .githooks/commit-msg | local 100% (모든 contributor) | standard |
+| GitHub Action pr-issue-check | PR merge gate 100% | strict |
+| GitHub branch protection | main push gate 100% | strict (manual settings) |
+| Claude Code Hook PreToolUse | harness 차원 100% | paranoid |
+```
+
+**파일 5** (선택, multi-repo 면): `feedback-plan-vs-issue-source-of-truth.md`
+```markdown
+---
+name: plan.json vs GitHub Issue source of truth
+description: Task = Issue. Phase = Milestone. 시리즈 정체성 = memory. plan.json 은 manifest only.
+type: feedback
+---
+
+| 종류 | Source of truth |
+|---|---|
+| Task / commit 단위 작업 | GitHub Issue |
+| Phase / 시리즈 묶음 | GitHub Milestone |
+| 시리즈 정체성 | memory/feedback-version-series-identity.md |
+| 다른 시리즈 fix 룰 | memory/feedback-cross-version-fix-branching.md |
+| 릴리즈된 phase 1줄 요약 | memory/plan-archive-released.md |
+| 릴리즈 detail | git tag + git log |
+| 아키텍처 결정 / 절대 규칙 | CLAUDE.md + memory |
+| API 계약 / 공유 타입 | .claude/integrated-context.json (변경은 issue 워크플로) |
+| 현재 시리즈 manifest | .claude/plan.json (~50 라인 manifest only) |
+
+plan.json 의 task-level detail 은 모두 issue 로 이전. plan.json 은 offline /
+GitHub-down 상황 대비 + Claude 시작 시 빠른 컨텍스트 로드용 manifest.
+```
+
+**MEMORY.md 인덱스 갱신**: 위 5 파일 한 줄씩 추가.
+
+---
+
+## Phase 3 — CLAUDE.md 자동 삽입
+
+기존 `CLAUDE.md` 가 있으면 다음 5개 섹션을 추가 (없는 섹션만, 중복 X). 없으면 신규 생성.
+
+### 새로 추가할 섹션
+
+```markdown
+### 커밋 컨벤션
+
+- prefix: `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `infra:`
+- Co-Authored-By trailer 포함
+- **모든 commit 에 GitHub Issue 참조 필수** — `Refs #N` (진행 중) 또는 `Closes #N` (완료). 예외 없음.
+
+### Issue-driven workflow (필수)
+
+> 모든 작업은 GitHub Issue 와 1:1. 새 작업 시작 전 `gh issue create`. 모든 commit/PR 에 `Refs/Closes #N`.
+
+- **새 작업 시작 시**: `gh issue create --milestone "v0.X.Y" --label "..." --title "[v0.X.Y] ..." --body "..."` → issue #N 받음
+- **사용자가 이미 kanban/issue 만들었으면**: 그 번호 사용 (새로 만들지 X)
+- **작업 중 새 이슈 발견**: 즉시 별도 `gh issue create`. 한 issue 에 여러 fix 섞지 X.
+- **Multi-repo**: 각 repo 에 동일 title 의 issue 생성 (또는 master issue + 각 repo 의 sub-issue reference)
+- **PR 생성 시**: PR body 에 `Closes #N` 무조건. PR template 자동 prompt.
+- **Priority 제안**: 작업 시작 시 P0~P3 제안 + 사용자 동의 후 issue 의 Priority field 갱신
+- **Validation 추적**: Acceptance criteria 검증되면 Validation Status field 갱신, close 전 사용자 확인
+
+### 버전 시리즈 정체성
+
+각 minor 시리즈는 한 가지 정체성만 가진다. 현재 확정 (memory/feedback-version-series-identity.md):
+- **v0.X.x** = [Q3 답]
+- **v0.Y.x** = [Q3 답]
+- **v0.Z.x** = [Q3 답]
+
+작업이 어느 시리즈에 속하는지 시작 전 판단. 정체성 다른 작업이면 vX.Y.Z-hotfix 분기 (memory/feedback-cross-version-fix-branching.md).
+
+### 다른 시리즈 fix 발견 시
+
+> 현재 작업 브랜치에 섞지 않는다.
+
+- ❌ 현재 작업 브랜치에 그냥 추가
+- ✅ source 시리즈에서 hotfix 분기:
+  ```
+  현재 stash → main checkout → vX.Y.Z-hotfix 분기 (semantic suffix)
+  → fix → main merge --no-ff + tag → 현재 작업 브랜치로 돌아와 main merge → stash pop
+  ```
+- ✅ 같은 시리즈 작은 fix 면 현재에 흡수 (commit 분리)
+- ✅ 같은 시리즈 큰 fix 면 minor 버전 올림
+
+### 릴리즈 ritual (매 릴리즈 반드시)
+
+> 빼먹으면 stable 환경 깨짐.
+
+1. 모든 milestone vX.Y.Z issue close 확인 (`gh issue list --milestone vX.Y.Z --state open`)
+2. PR 생성 (`gh pr create` — body 에 changelog auto-generated from closed issues)
+3. PR check 통과 (Action: pr-issue-check, CI tests, build verify)
+4. 사용자 review/approve
+5. `gh pr merge --no-ff` (main 머지)
+6. `git tag vX.Y.Z`
+7. (multi-repo + worktree 면) container retag + Caddy force-recreate + stable worktree 갱신
+8. plan.json `currentSeries.lastReleased` 갱신 + memory/plan-archive-released.md 1줄 요약 추가
+9. milestone close
+```
+
+---
+
+## Phase 4 — `.github/` templates 생성
+
+각 repo 에 다음 파일 생성. 멀티 repo 면 모든 repo 에 동일하게.
+
+### `.github/pull_request_template.md`
+
+```markdown
+<!-- 모든 PR 은 GitHub Issue 와 1:1 매핑 (memory/feedback-issue-driven-workflow.md). -->
+
+## Issue
+<!-- 필수: PR 머지 시 자동 close. 여러 issue 면 각각 한 줄로. -->
+Closes #
+
+<!-- 부분 진행이거나 follow-up 이면 Refs #N -->
+<!-- Refs # -->
+
+## Series
+<!-- 시리즈 정체성 확인. 다른 시리즈 fix 면 hotfix 분기 패턴. -->
+- [ ] v0.X.x ([Q3 답])
+- [ ] v0.Y.x ([Q3 답])
+- [ ] v0.Z.x ([Q3 답])
+- [ ] hotfix (`vX.Y.Z-hotfix` 브랜치 → main 머지 + tag)
+
+## Priority
+- [ ] P0 — critical (보안 / 사용자 차단 / 데이터 손실)
+- [ ] P1 — high (사용자 워크플로 영향)
+- [ ] P2 — medium (일반 기능 추가/개선)
+- [ ] P3 — low (nice-to-have / refactor)
+
+## Summary
+<!-- 무엇을 / 왜. 1~3 bullet. 더 자세한 건 issue body 참조. -->
+-
+
+## Validation status
+- [ ] 코드 변경 self-review 완료
+- [ ] type-check / lint 통과
+- [ ] build 성공
+- [ ] 사용자 검증 시나리오 작성 (test plan 아래)
+- [ ] 사용자 검증 통과 (release 전 필수)
+
+## Test plan
+<!-- 사용자가 검증할 방법. golden path + edge case. -->
+- [ ]
+- [ ]
+
+## Cross-repo impact
+<!-- multi-repo 프로젝트면 영향받는 repo 모두 체크. 양쪽 PR 링크. -->
+- [ ] [repo 1]
+- [ ] [repo 2]
+- [ ] integrated-context 업데이트 필요
+
+## Breaking changes
+<!-- API 변경 / DB 마이그레이션 / protocol bump / 기존 데이터 영향. 없으면 "없음". -->
+없음
+
+## Release note (한 줄)
+<!-- 사용자에게 보여줄 1줄 요약. changelog 자동 생성 input. -->
+
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+```
+
+### `.github/ISSUE_TEMPLATE/bug.md`
+
+```markdown
+---
+name: 🐛 Bug Report
+about: 버그 / 회귀 발견 시
+title: "[v0.X.Y] "
+labels: ["bug"]
+---
+
+## 증상
+<!-- 사용자가 본 것 / 재현 방법. 스크린샷 OK. -->
+
+
+## 영향 범위
+- [ ] [repo 1]
+- [ ] [repo 2]
+
+## Priority
+- [ ] P0 — critical (보안 / 차단 / 데이터 손실)
+- [ ] P1 — high (워크플로 영향)
+- [ ] P2 — medium
+- [ ] P3 — low
+
+## Importance / Why this matters
+<!-- 왜 fix 가 필요한지. 사용자 영향. -->
+
+
+## 예상 근본 원인
+<!-- 처음엔 모를 수 있음. 조사 후 업데이트. -->
+
+
+## Fix 방향
+<!-- 진단 후 채움. -->
+
+
+## Validation status
+- [ ] 재현 시나리오 명확
+- [ ] 근본 원인 식별
+- [ ] Fix 코드 작성
+- [ ] type-check / build 통과
+- [ ] 사용자 재현 검증
+- [ ] 회귀 시나리오 (다른 케이스도 안 망가짐)
+
+## 검증 시나리오
+- [ ]
+- [ ]
+```
+
+### `.github/ISSUE_TEMPLATE/feature.md`
+
+```markdown
+---
+name: ✨ Feature
+about: 신규 기능 / 기능 고도화
+title: "[v0.X.Y] "
+labels: ["feature"]
+---
+
+## Why
+<!-- 왜 필요한지. 분석가/사용자 관점 1~2문장. -->
+
+
+## What
+<!-- 구체적으로 무엇을 만드는지. -->
+
+
+## Series & Track
+- [ ] v0.X.x ([Q3 답])
+- [ ] v0.Y.x ([Q3 답])
+- [ ] v0.Z.x ([Q3 답])
+
+## Priority
+- [ ] P0 — critical (사용자 차단 또는 데드라인)
+- [ ] P1 — high (다음 릴리즈 핵심)
+- [ ] P2 — medium (다음 릴리즈 포함 권장)
+- [ ] P3 — low (nice-to-have)
+
+## Importance / Justification
+<!-- 왜 이 priority 인지. 분석가/사용자 가치 / 기술 부채 / 의존 관계. -->
+
+
+## Scope
+- [ ] [repo 1]
+- [ ] [repo 2]
+- [ ] integrated-context (API/타입 변경)
+
+## Validation status
+- [ ] 사양 / 디자인 confirmed
+- [ ] 구현 완료
+- [ ] type-check / lint / build 통과
+- [ ] Acceptance criteria 통과
+- [ ] 사용자 UAT 통과 (release 전)
+
+## Acceptance criteria
+- [ ]
+- [ ]
+
+## Out of scope
+<!-- 같이 안 할 것. follow-up issue 로 분리. -->
+-
+```
+
+### `.github/ISSUE_TEMPLATE/hotfix.md`
+
+```markdown
+---
+name: 🚑 Hotfix
+about: 릴리즈된 시리즈의 회귀 fix (vX.Y.Z-hotfix 분기 패턴)
+title: "[vX.Y.Z-hotfix] "
+labels: ["hotfix"]
+---
+
+## 회귀가 발생한 릴리즈
+- 릴리즈 태그: `vX.Y.Z`
+- 발견 시점:
+
+## Priority
+- [x] P0 (hotfix 는 default critical)
+
+## 증상
+
+
+## 근본 원인
+<!-- 어느 commit / 어느 PR 에서 들어왔는지 git log/blame. -->
+
+
+## Fix 방향
+
+
+## 영향 범위
+- [ ] [repo 1]
+- [ ] [repo 2]
+
+## Validation status
+- [ ] 재현 시나리오 명확
+- [ ] Fix 코드 작성
+- [ ] build 통과
+- [ ] 사용자 재현 검증
+- [ ] 다른 시리즈 영향 없음 확인
+
+## Release ritual
+- [ ] `vX.Y.Z-hotfix` 브랜치 분기 (multi-repo 면 동명)
+- [ ] commit + push
+- [ ] 사용자 검증 시나리오 통과
+- [ ] main `--no-ff` merge + tag `vX.Y.Z-hotfix`
+- [ ] (worktree 패턴 있으면) container retag + stable 갱신
+- [ ] 현재 작업 브랜치에도 main merge 반영
+
+## 검증 시나리오
+- [ ]
+- [ ]
+```
+
+### `.github/ISSUE_TEMPLATE/chore.md`
+
+```markdown
+---
+name: 🧹 Chore / Refactor / Docs
+about: 기능 변경 X. 리팩토링 / 문서 / 빌드 / 의존성 / CI.
+title: "[chore] "
+labels: ["chore"]
+---
+
+## What
+
+
+## Why
+<!-- 사용자에게 직접 영향 없는 작업이라 동기 명시. -->
+
+
+## Type
+- [ ] refactor (동작 변경 없는 코드 정리)
+- [ ] docs (문서 / README / CLAUDE.md / memory)
+- [ ] build (Dockerfile / Gradle / Vite / CMake)
+- [ ] deps (의존성 업그레이드)
+- [ ] ci (GitHub Action / hook / template)
+- [ ] convention (label / milestone / kanban 정리)
+
+## Priority
+- [ ] P1 — 다른 작업 차단
+- [ ] P2 — 권장
+- [ ] P3 — 시간 날 때
+
+## Scope
+- [ ] [repo 1]
+- [ ] [repo 2]
+
+## Validation
+- [ ] 변경 후 build / test / type-check 통과
+- [ ] 기존 동작 회귀 없음
+```
+
+### `.github/ISSUE_TEMPLATE/config.yml`
+
+```yaml
+blank_issues_enabled: false
+contact_links:
+  - name: 📋 Convention 참고
+    url: https://github.com/[OWNER]/[REPO]/blob/main/CLAUDE.md
+    about: Issue 작성 전 시리즈 정체성 / 브랜치 룰 / commit 컨벤션 확인.
+```
+
+---
+
+## Phase 5 — Labels + Milestones (3 repo 면 모두)
+
+```bash
+# 공통 labels
+for repo in $REPOS; do
+  for label in \
+    "bug:#d73a4a:" \
+    "feature:#A2EEEF:" \
+    "hotfix:#B60205:" \
+    "chore:#EEEEEE:" \
+    "docs:#0075ca:" \
+    "api-contract:#FBCA04:Cross-repo API/타입 변경" \
+    "P0-critical:#B60205:" \
+    "P1-high:#D93F0B:" \
+    "P2-medium:#FBCA04:" \
+    "P3-low:#C2E0C6:" \
+    ; do
+    name="${label%%:*}"
+    rest="${label#*:}"
+    color="${rest%%:*}"
+    desc="${rest#*:}"
+    gh label create "$name" --repo "$OWNER/$repo" --color "${color#\#}" --description "$desc" 2>&1 | head -1
+  done
+
+  # 시리즈 labels (Q3 답으로)
+  for series in [Q3 답 list]; do
+    gh label create "series:$series" --repo "$OWNER/$repo" --color "0E8A16" --description "$identity" 2>&1 | head -1
+  done
+
+  # Track labels (선택)
+  for track in forensic workspace perf infra docs; do
+    gh label create "track:$track" --repo "$OWNER/$repo" --color "C2E0C6" 2>&1 | head -1
+  done
+done
+
+# 공통 milestones (Q4 답)
+for repo in $REPOS; do
+  for ms in [Q4 답 list]; do
+    title="${ms%%:*}"
+    desc="${ms#*:}"
+    gh api -X POST "repos/$OWNER/$repo/milestones" -f title="$title" -f description="$desc" 2>&1 | grep -E '"number"|"title"' | head -1
+  done
+done
+```
+
+---
+
+## Phase 6 — GitHub Project + Custom fields
+
+```bash
+# Project 생성
+PROJECT=$(gh project create --owner "$OWNER" --title "[Q1 답]" --format json | jq -r '.number')
+echo "Project #$PROJECT created"
+
+# Custom fields
+gh project field-create $PROJECT --owner "$OWNER" --name "Series" --data-type "SINGLE_SELECT" --single-select-options "$(echo [Q3 답] | join ,)"
+gh project field-create $PROJECT --owner "$OWNER" --name "Track" --data-type "SINGLE_SELECT" --single-select-options "forensic,workspace,perf,infra,docs"
+gh project field-create $PROJECT --owner "$OWNER" --name "Priority" --data-type "SINGLE_SELECT" --single-select-options "P0-critical,P1-high,P2-medium,P3-low"
+gh project field-create $PROJECT --owner "$OWNER" --name "Validation Status" --data-type "SINGLE_SELECT" --single-select-options "Not Started,In Progress,Pending User Verification,Verified,Released"
+```
+
+→ 사용자에게 "Project #X 에 'By Milestone' / 'By Series' / 'By Priority' board view 를 +New view 로 추가하라" 안내.
+
+---
+
+## Phase 7 — Git hooks: commit-msg + post-commit (standard 이상)
+
+각 repo 에 dev-workspace/templates/githooks/ 의 hook 두 개 설치 + bootstrap script. cross-repo 지원 + Status auto-flip 까지 포함.
+
+```bash
+DEV_WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"  # /setup skill 호출 시 dev-workspace root
+
+for repo in $REPOS; do
+  cd ${BASE_DIR}/${repo}
+  mkdir -p .githooks .claude/hooks
+  
+  # 1. commit-msg — Refs/Closes #N 검증 (cross-repo `org/repo#N` 인식)
+  cp ${DEV_WORKSPACE}/templates/githooks/commit-msg .githooks/
+  
+  # 2. post-commit — Status auto-flip (Todo → In Progress, idempotent)
+  cp ${DEV_WORKSPACE}/templates/githooks/post-commit .githooks/
+  
+  # 3. bootstrap script — post-commit 첫 호출 시 자동 실행 (.project-cache.json 생성)
+  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/bootstrap-project-cache.sh .claude/hooks/
+  
+  # 4. PRIMARY 가 아닌 repo (full plan.json 없음) 면 project-config.json 도 추가
+  if [[ "$repo" != "$PRIMARY_REPO" ]]; then
+    cp ${DEV_WORKSPACE}/templates/claude-config/project-config.template.json .claude/project-config.json
+    sed -i "s|{{GITHUB_OWNER}}|${GITHUB_ORG}|g; s|{{PROJECT_NUMBER}}|${PROJECT_NUM}|g" .claude/project-config.json
+  fi
+  
+  chmod +x .githooks/* .claude/hooks/*.sh
+  git config core.hooksPath .githooks
+done
+```
+
+→ commit 시점부터 issue # 없으면 reject (commit-msg). 그 후 post-commit 이 자동으로 Project Status 를 Todo → In Progress flip.
+
+### 동작 검증
+
+```bash
+cd ${BASE_DIR}/${PRIMARY_REPO}
+# 의도적 잘못된 commit (issue # 없이) — reject 검증
+echo "test" > /tmp/test.txt && git add /tmp/test.txt 2>/dev/null
+echo "bare commit" | git commit -F - || echo "✅ commit-msg rejected"
+git rm /tmp/test.txt 2>/dev/null
+```
+
+---
+
+## Phase 8 — GitHub Action (strict 이상)
+
+`templates/github/workflows/pr-issue-check.yml` 을 각 repo 의 `.github/workflows/` 로 복사. PR body/title 에 `Closes/Refs #N` 없으면 fail. cross-repo `org/repo#N` + multi-#N (`Closes #16 #17`) 인식.
+
+```bash
+for repo in $REPOS; do
+  mkdir -p ${BASE_DIR}/${repo}/.github/workflows
+  cp ${DEV_WORKSPACE}/templates/github/workflows/pr-issue-check.yml ${BASE_DIR}/${repo}/.github/workflows/
+done
+```
+
+→ PR open/edit/synchronize/reopened 시 자동 실행. 참조된 issue 가 closed 면 warning. branch protection (Phase 9) 결합 시 100% 강제.
+
+---
+
+## Phase 9 — Branch protection 가이드 (strict, manual)
+
+`gh api` 로 protection rule 자동 설정 가능하지만 admin token 필요. 사용자에게 안내:
+
+```
+GitHub UI 에서 [OWNER]/[REPO] → Settings → Branches → Branch protection rules → Add rule:
+
+Branch name pattern: main
+Required:
+  ☑ Require a pull request before merging
+    ☑ Require approvals (1)
+    ☑ Dismiss stale pull request approvals
+  ☑ Require status checks to pass before merging
+    Status: PR Issue Reference Check (위 Action)
+  ☑ Require conversation resolution
+  ☑ Require linear history (또는 옵션)
+  ☑ Do not allow bypassing the above settings
+  ☐ Allow force pushes (체크 해제)
+  ☐ Allow deletions (체크 해제)
+
+multi-repo 면 모든 repo 에 동일 적용.
+```
+
+---
+
+## Phase 10 — Claude Code PreToolUse Hook (paranoid)
+
+`.claude/hooks/check-commit-issue.sh` (template: `dev-workspace/templates/claude-config/hooks/check-commit-issue.sh`) 복사 + `.claude/settings.json` 의 PreToolUse Bash matcher 에 entry 추가.
+
+```bash
+for repo in $REPOS; do
+  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/check-commit-issue.sh ${BASE_DIR}/${repo}/.claude/hooks/
+  chmod +x ${BASE_DIR}/${repo}/.claude/hooks/check-commit-issue.sh
+done
+# settings.json 의 PreToolUse Bash matcher 에 이미 entry 포함됨
+# (templates/claude-config/settings.template.json 참조 — git commit* 패턴 매칭)
+```
+
+`templates/claude-config/settings.template.json` 의 PreToolUse 섹션:
+```json
+{
+  "matcher": "Bash",
+  "hooks": [
+    { "type": "command", "if": "Bash(git *)",        "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",   "timeout": 10 },
+    { "type": "command", "if": "Bash(git commit*)",  "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"", "timeout": 10 }
+  ]
+}
+```
+
+→ Claude 가 git commit 호출 직전 hook 검증. commit-msg hook 보다 빠른 피드백 (Claude UI 에 reject 즉시 표시 + Bash tool 실행 자체 차단). bypass: `--no-verify` (commit-msg hook 도 같이 skip 됨).
+
+검증된 7 case: bare reject / Refs #N pass / cross-repo / Merge auto-pass / amend / --no-verify / heredoc.
+
+---
+
+## Phase 11 — 기존 kanban 마이그레이션 (선택)
+
+Q6 에서 yes 선택 시:
+
+1. 사용자에게 카드 list 받음 (한 줄 = 한 카드, 컬럼 헤더 = milestone)
+2. 각 카드에 대해:
+   - milestone 결정 (헤더 → Q4 답 mapping)
+   - series label 결정 (memory/feedback-version-series-identity.md 참조)
+   - priority 추천 (Claude 가 카드 내용 보고 P0~P3 제안 → 사용자 동의)
+   - repo 결정 (multi-repo 면 카드 내용에서 추론, 모호하면 사용자에게 질문)
+3. `gh issue create` 일괄 + Project 추가
+4. 결과 요약 (어느 카드가 어느 milestone/repo 로 갔는지 table)
+
+---
+
+## Phase 12 — Verification report
+
+마지막에 출력:
+
+```
+✅ /setup 완료
+
+생성된 인프라:
+- Memory feedback: 5 files
+- CLAUDE.md: 5 sections 추가
+- .github/: PR template + 4 issue templates ([N] repos)
+- Labels: [N] labels × [M] repos
+- Milestones: [N] milestones × [M] repos
+- GitHub Project #[N] (URL)
+- Custom fields: Series / Track / Priority / Validation Status
+- Git commit-msg hook: [enabled / skipped]
+- GitHub Action pr-issue-check: [enabled / skipped]
+- Claude Code Hook: [enabled / skipped]
+
+다음 사용자 manual:
+- [필요시] GitHub branch protection rule 설정 (UI)
+- [필요시] gh auth refresh -s project (project scope)
+- [추천] Project board 에 'By Milestone' / 'By Series' view 추가
+
+다음 작업:
+- 첫 issue 생성: gh issue create --milestone "v[다음]" ...
+- 작업 브랜치 분기: git checkout -b v[다음]-[기능]
+```
+
+---
+
+## 변경 / 확장 시 룰
+
+이 skill 자체도 issue-driven 으로 관리. 변경 사항이면:
+1. setup-skill repo 에 issue 생성
+2. 이 파일 (`setup.md`) 수정
+3. commit `Closes #N`
+4. Multi-repo 사용 중인 모든 프로젝트에 sync (사용자 manual)
+
+---
+
+## 참고
+
+- 원본 도입 사례: CIR Forensic AI (2026-04-30)
+- 핵심 통찰: CLAUDE.md 만으론 100% 강제 X. memory + git hook + GitHub Action + branch protection 3중 layer 필수.
+- 시리즈 정체성 + train-local versioning: Linux kernel / Node.js LTS 패턴 차용.
+- Validation Status field: 단순 issue close 가 아닌 사용자 검증까지 추적.
+- Priority 제안: Claude 가 작업 시작 시 P0~P3 추천 → 사용자 동의 → field 채움.

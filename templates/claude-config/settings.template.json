@@ -15,6 +15,13 @@
             "if": "Bash(git *)",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",
             "timeout": 10
+          },
+          {
+            "$comment": "Issue-driven workflow — Claude side validation. commit-msg hook 보다 빠른 피드백 (Bash tool 실행 자체 차단). bypass: --no-verify",
+            "type": "command",
+            "if": "Bash(git commit*)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
+            "timeout": 10
           }
         ]
       }

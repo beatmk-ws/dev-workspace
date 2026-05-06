@@ -10,16 +10,28 @@
 
 ### 세션 시작 시 (필수 — 작업 전에 반드시 실행)
 
-새 세션이 시작되면, 코드를 한 줄이라도 작성하기 전에 아래를 순서대로 수행한다:
+새 세션이 시작되면, 코드를 한 줄이라도 작성하기 전에 아래를 순서대로 수행한다.
 
-1. **컨텍스트 로딩**: `CLAUDE.md` -> `.claude/context.json` -> `.claude/plan.json` 읽기
+**Source 의 역할 분담**:
+- `CLAUDE.md` / memory = 컨벤션 / 룰 (영구)
+- `.claude/plan.json` = manifest (currentSeries, milestones, refs to memory) — 현재 어디 있는지
+- `git log` = 발자국 (방금 무엇을 지나왔는지)
+- **GitHub Issues (open) = 할 일 list (앞으로 무엇을 작업해야 하는지)**
+- **GitHub Milestones = 시리즈/release 단위 그루핑**
+
+순서:
+
+1. **컨벤션 로딩**: `CLAUDE.md` -> `memory/feedback-*.md` (시리즈 정체성 / branching / issue-driven) 읽기
+2. **Manifest 로딩**: `.claude/plan.json` (manifest only, 어느 시리즈/milestone 진행 중인지)
 ${IF_PRIMARY}
-2. **통합 컨텍스트 로딩**: `.claude/integrated-context.json` 읽기
-3. **크로스 레포 컨텍스트**: 각 연관 레포의 `CLAUDE.md` 읽기
+3. **통합 컨텍스트 로딩**: `.claude/integrated-context.json` 읽기 (API 계약 / 공유 타입)
+4. **크로스 레포 컨텍스트**: 각 연관 레포의 `CLAUDE.md` 읽기
 ${END_IF_PRIMARY}
-4. **현재 상태 파악**: `git status`, `git log --oneline -5`로 마지막 작업 상태 확인
-5. **plan.json 확인**: 현재 진행 중인 phase와 task 파악
-6. **사용자에게 현재 상태 브리핑**: "현재 phase-X의 Y 작업이 진행 중입니다. 이어서 할까요?" 형태로 요약
+5. **최근 진행 파악**: `git status`, `git log --oneline -10` 로 방금 무엇이 commit 됬는지
+6. **다음 작업 list 로드 (필수)**: `gh issue list --milestone <currentSeries.next> --state open --json number,title,labels,assignees` — **다음에 무엇을 작업해야 하는지 GitHub Issues 가 source of truth**.
+   - multi-repo 면 각 repo 모두: `for repo in $REPOS; do gh issue list --repo $OWNER/$repo --milestone <next> --state open; done`
+   - Project board (`gh project item-list <N> --owner $OWNER`) 로 status / priority / validation 확인
+7. **사용자에게 브리핑**: "현재 milestone vX.Y.Z 진행 중. open issue N 개 (P0 a / P1 b / P2 c). 어떤 것부터 시작할까요? 또는 새 작업 추가?" — 사용자가 issue # 명시 또는 새 idea 면 `/issue` skill 호출.
 
 ### Context Compact 발생 시
 
@@ -32,17 +44,28 @@ ${END_IF_PRIMARY}
 
 ## Git Workflow (Git 작업 규칙)
 
-### 브랜칭 전략
+### 브랜칭 전략 — 시리즈 정체성 + Semantic suffix
 
 > **main 브랜치는 배포 브랜치다. 직접 커밋 절대 금지.**
+> **각 minor 시리즈는 한 가지 정체성만 가진다.** (memory/feedback-version-series-identity.md)
 
-- **main**: 릴리즈 전용. 사용자가 릴리즈 시점을 결정하면 그때만 머지.
-- **feature/{phase}-{description}**: 모든 개발은 feature 브랜치에서 수행.
-- 멀티 레포인 경우, **모든 레포에서 동일한 브랜치 이름** 사용.
+- **main**: 최신 시리즈의 head. 릴리즈 시점에만 머지.
+- **feature/{phase}-{description}**: 일반 개발 작업 브랜치.
+- **vX.Y.Z-hotfix**: 릴리즈된 시리즈의 회귀 fix (semantic suffix, no `feature/` prefix).
+- **vX.Y.Z-stable** / **vX.Y.Z-rc1**: 부가 트랙 (semantic suffix).
+- **release-X.Y**: 시리즈 long-lived 유지보수 브랜치 (선택, multi-train 시).
+- **멀티 레포**: 모든 레포에서 동일한 브랜치 이름.
 
 ```bash
 # 새 phase 시작 시
 git checkout -b feature/phase-1-foundation
+
+# 다른 시리즈 회귀 fix (작업 중 발견 시)
+git stash
+git checkout main && git pull
+git checkout -b v0.5.3-hotfix          # semantic suffix, no feature/ prefix
+# ... fix ...
+git push -u origin v0.5.3-hotfix
 
 # 릴리즈 시 (사용자가 명시적으로 지시한 경우에만)
 git checkout main
@@ -50,6 +73,41 @@ git merge --no-ff feature/phase-1-foundation
 git tag v0.1.0
 git push origin main --tags
 ```
+
+### 시리즈 정체성 (필수)
+
+각 minor 시리즈는 **한 가지 정체성** 만 가진다. 정체성 다른 작업이 발견되면 다른 시리즈로 분리하거나 hotfix 분기.
+
+- **새 시리즈 진입 시**: 정체성을 plan.json + memory/feedback-version-series-identity.md 에 둘 다 명시 (사후 정의 금지)
+- **모호한 작업**: 사용자에게 명시적 질문, 추측 금지
+- **정체성 일치 안 함**: 현재 작업 브랜치에 섞지 말고 hotfix 분기 (memory/feedback-cross-version-fix-branching.md)
+
+### 다른 시리즈 fix 발견 시
+
+> **현재 작업 브랜치에 섞지 않는다.** release scope 가 mixed → release notes / rollback 깨짐.
+
+```bash
+# ❌ 금지: 현재 작업에 그냥 추가
+# ✅ 옵션 A: source 시리즈에서 hotfix 분기
+git stash → git checkout main → git checkout -b vX.Y.Z-hotfix
+→ fix → main merge --no-ff + tag → 현재 작업 브랜치 돌아와 main merge → stash pop
+
+# ✅ 옵션 B: 같은 시리즈 작은 fix 면 현재에 흡수 (commit 분리)
+# ✅ 옵션 C: 같은 시리즈 큰 fix 면 minor 버전 올림
+```
+
+### Maintenance branch 패턴 (multi-train versioning)
+
+semver 는 **train-local 버전 증가**만 보장. global 시간순 monotonic 은 보장 X. 업계 표준 (Node.js LTS / Linux kernel / Python 3.11 vs 3.12).
+
+```
+main                       = 최신 시리즈 head
+release-0.5                = v0.5.x long-lived 유지보수 브랜치
+release-0.6                = v0.6.x long-lived
+release-0.7                = v0.7.x long-lived
+```
+
+각 train 에서 hotfix/feature → 그 train 의 다음 patch tag (v0.5.5, v0.7.8 등). v0.7.8 이 v0.9.0 *후*에 나오는 것 = 정상. train 별로 독립 timeline.
 
 ### 커밋 정책
 
@@ -69,6 +127,80 @@ infra: 인프라/Docker/CI 변경
 - Co-Authored-By trailer 포함
 - **커밋 후 반드시 push** (로컬에만 남기지 않음)
 - 멀티 레포 작업 시 **각 레포에서 개별 커밋 + 개별 푸시**
+- **모든 commit 에 GitHub Issue 참조 필수** — `Refs #N` (진행 중) 또는 `Closes #N` (완료). 예외 없음. (`.githooks/commit-msg` 강제 시 `--no-verify` 절대 금지)
+
+---
+
+## Issue-driven Workflow (필수 — 모든 작업 단위)
+
+> **모든 작업은 GitHub Issue 와 1:1 매핑.**
+> Source of truth: Tasks = Issues, Phases = Milestones, Roadmap = Project board.
+> plan.json 은 manifest only (~50 라인). detail = memory/feedback-issue-driven-workflow.md.
+
+### 새 작업 시작 시 (코드 변경 *전*)
+
+1. **`gh issue create`** — 사용자 요청 받자마자 (또는 `/issue` skill 호출)
+2. issue 에 채울 필드:
+   - title: `[v0.X.Y] 작업 요약`
+   - body: Why / What / Scope / **Priority (P0~P3)** / **Validation Status** / Acceptance criteria
+   - milestone: 시리즈 다음 release
+   - label: `bug`/`feature`/`hotfix`/`chore` + `series:v0.X.x` + `track:*` + `P0~P3`
+3. issue 번호 받아서 작업 시작 (branch 분기, 코드)
+
+### 작업 중 새 이슈 발견
+
+- 현재 issue 와 **다른 이슈면 즉시 별도** `gh issue create` (또는 `/issue` skill)
+- 한 issue 에 여러 fix 섞지 X
+- 사용자가 추가 ask 하면 → 새 issue (cross-reference 가능)
+
+### Commit / PR
+
+- **모든** commit 에 `Refs #N` (진행 중) 또는 `Closes #N` / `Fixes #N` (마지막)
+- PR body 에 `Closes #N` 무조건 (`.github/pull_request_template.md` 자동 prompt)
+- multi-issue: `Closes #N, Closes #M`
+
+### Validation 추적
+
+- 매 issue 의 Acceptance criteria 가 검증되면 Validation Status field 갱신
+- close 전 사용자 검증 시나리오 통과 확인
+- 미진이면 close 보류 + Validation Status="Pending User Verification"
+
+### Priority 제안
+
+- 작업 시작 시 Claude 가 P0~P3 추천 (근거: 보안 / 사용자 워크플로 차단 / nice-to-have)
+- 사용자 동의 후 issue 의 Priority field 채움
+- Backlog 정리 시 priority 기반 sort
+
+### 새 작업 판단 (세션 시작 / 작업 종료 후)
+
+`gh issue list --milestone <next> --state open` 로 다음 작업 후보 확인 → priority 가장 높은 것부터 또는 사용자 명시.
+
+### 강제 Layer (망각 방지)
+
+| Layer | 강제력 | 도입 단계 | 동작 |
+|---|---|---|---|
+| memory + CLAUDE.md | advisory (Claude 망각 가능) | minimal | 컨벤션 문서화. 기억 의존 |
+| `.github/` PR/Issue template | UI prompt | minimal | 사용자가 issue/PR 작성 시 자동 prompt |
+| `.githooks/commit-msg` | **local 100%** | standard | `Refs/Closes/Fixes/Resolves #N` 검증. 누락 시 reject. cross-repo `org/repo#N` 인식. bypass: `--no-verify` |
+| `.githooks/post-commit` | **local 100%** | standard | commit message 의 `#N` 추출 → 그 issue Project Status `Todo` → `In Progress` 자동 (idempotent — 이미 In Progress / Done 이면 skip). cross-repo refs 처리 |
+| `.claude/hooks/check-commit-issue.sh` (PreToolUse) | **Claude 100%** | paranoid | Claude 가 `git commit` 호출 직전 검증. commit-msg 보다 빠른 피드백 |
+| GitHub Action `pr-issue-check` | **PR merge gate 100%** | strict | PR body/title 에 issue ref 없으면 fail |
+| GitHub branch protection (main) | main push gate 100% | strict (사용자 UI manual) | private repo 는 GitHub Pro 필요. 대체: 컨벤션 + PR Action |
+
+**Active enforcement = standard + paranoid + strict** (template 기본 적용). 새 프로젝트 `/setup` 시 위 4 layer 일괄 도입.
+
+**중요 컨벤션 — `Closes #N` multi-issue**:
+- `Closes #16 #17 #19` 한 줄에 여러 #N 은 GitHub auto-close 가 첫 1-2개만 처리.
+- 정석: `Closes #16, Closes #17, Closes #19` (각 keyword 분리) 또는 줄바꿈.
+- 우리 hook + Action regex 는 잡지만 GitHub auto-close 만 못 잡음.
+
+**Bootstrap (각 repo)**:
+```
+git config core.hooksPath .githooks    # commit-msg + post-commit hook 활성
+bash .claude/hooks/bootstrap-project-cache.sh   # post-commit 첫 호출 시 자동 (수동 호출도 가능)
+```
+
+`/setup` skill 이 자동 적용. dashboard 는 plan.json 의 `sourceOfTruth.kanban` 사용. BE/container 같이 minimal config repo 는 `.claude/project-config.json` 의 `kanban` 사용 (template: `templates/claude-config/project-config.template.json`).
 
 ### 릴리즈 정책
 

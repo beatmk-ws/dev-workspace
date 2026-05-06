@@ -1,0 +1,61 @@
+name: PR Issue Reference Check
+
+# Issue-driven workflow — PR merge gate.
+# PR body 에 Closes/Fixes/Resolves/Refs #N 없으면 merge 차단.
+# Convention: memory/feedback-issue-driven-workflow.md
+#
+# Branch protection 과 결합 시 100% 강제.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify PR body has issue reference
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Body 또는 title 에서 issue 참조 확인
+          if echo "$BODY $TITLE" | grep -qE "(Closes|Fixes|Resolves|Refs) #[0-9]+"; then
+            echo "✅ PR references an issue"
+            exit 0
+          fi
+
+          cat <<MSG >&2
+          ::error::PR description (또는 title) 에 GitHub Issue 참조 필수.
+
+            진행 중 PR:        Refs #N
+            완료 PR:           Closes #N  (머지 시 issue 자동 close)
+            여러 issue:        Closes #N, Closes #M
+
+          PR template (.github/pull_request_template.md) 가 자동 prompt.
+
+          Convention: memory/feedback-issue-driven-workflow.md
+          MSG
+          exit 1
+
+      - name: Verify referenced issues exist & are open
+        if: success()
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          # 참조된 issue 번호 추출
+          ISSUES=$(echo "$BODY" | grep -oE "(Closes|Fixes|Resolves|Refs) #[0-9]+" | grep -oE "[0-9]+" | sort -u)
+
+          for n in $ISSUES; do
+            STATE=$(gh issue view "$n" --repo "$REPO" --json state --jq .state 2>/dev/null) || {
+              echo "::warning::Referenced #$n not found in $REPO (might be in another repo, OK if multi-repo)"
+              continue
+            }
+            if [ "$STATE" = "OPEN" ]; then
+              echo "✅ Issue #$n is OPEN"
+            else
+              echo "::warning::Issue #$n is $STATE — PR will close an already-closed issue"
+            fi
+          done

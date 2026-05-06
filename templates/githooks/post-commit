@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# post-commit — Issue-driven workflow Status auto-flip
+#
+# commit 직후 message 에서 #N 추출 → 그 issue 의 Project Status 를 "In Progress" 로
+# 자동 전이. 이미 "In Progress" / "Done" 등이면 변경 X (idempotent).
+#
+# Cross-repo `Closes ORG/REPO#N` 도 인식.
+#
+# 동작 흐름:
+#   1. last commit message 추출
+#   2. (Refs|Closes|Fixes|Resolves) (ORG/REPO)?#N 매칭
+#   3. cache 부재 시 bootstrap (gh CLI 인증 필요)
+#   4. 각 issue 의 project item Status 조회 → "Todo" 면 "In Progress" 로 flip
+#
+# 항상 exit 0 (실패해도 commit 자체는 막지 않음 — best-effort).
+# 자세한 룰: memory/feedback-commit-as-in-progress-trigger.md
+
+set -uo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+HOOK_DIR="$REPO_ROOT/.claude/hooks"
+CACHE_FILE="$HOOK_DIR/.project-cache.json"
+LOG_FILE="$HOOK_DIR/post-commit.log"
+
+mkdir -p "$HOOK_DIR" 2>/dev/null
+log() { echo "[$(date +%FT%T)] $*" >> "$LOG_FILE" 2>/dev/null || true; }
+
+# Last commit message
+COMMIT_MSG=$(git log -1 --pretty=%B 2>/dev/null || true)
+[[ -z "$COMMIT_MSG" ]] && exit 0
+
+# Skip merge / revert / fixup / squash
+if echo "$COMMIT_MSG" | grep -qE "^(Merge|Revert|fixup!|squash!)"; then
+  log "skip: auto-generated commit (merge/revert/fixup)"
+  exit 0
+fi
+
+# Extract issue references — `Refs #42`, `Closes #5 #6`, `Fixes ORG/REPO#10` 등.
+# 핵심: keyword + (optional org/repo) + 한 개 이상의 #N (e.g., `Refs #16 #22`).
+# 1단계 — keyword group + #N 들을 묶어서 매칭
+# 2단계 — 그 안의 개별 #N 또는 ORG/REPO#N 추출
+ISSUE_REFS=$(echo "$COMMIT_MSG" \
+  | grep -ioE "(Refs|Closes|Fixes|Resolves)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?(\s*#[0-9]+)+" \
+  | grep -oE "([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?#[0-9]+" \
+  | sort -u)
+
+[[ -z "$ISSUE_REFS" ]] && { log "skip: no issue references found"; exit 0; }
+
+# Bootstrap cache if missing
+if [[ ! -f "$CACHE_FILE" ]]; then
+  log "cache missing, bootstrapping..."
+  if [[ -f "$HOOK_DIR/bootstrap-project-cache.sh" ]]; then
+    bash "$HOOK_DIR/bootstrap-project-cache.sh" >> "$LOG_FILE" 2>&1 || {
+      log "bootstrap failed — Status flip skipped"
+      exit 0
+    }
+  else
+    log "bootstrap-project-cache.sh missing — Status flip skipped"
+    exit 0
+  fi
+fi
+
+[[ ! -f "$CACHE_FILE" ]] && { log "cache still missing after bootstrap — skip"; exit 0; }
+
+# Cache is JSON. Use gh's built-in --jq via dummy api call to extract values, OR
+# parse via grep (cache is small, predictable structure).
+PROJECT_ID=$(grep -oE '"project_id":\s*"[^"]+"' "$CACHE_FILE" | sed 's/.*"\([^"]*\)"$/\1/')
+STATUS_FIELD_ID=$(grep -oE '"status_field_id":\s*"[^"]+"' "$CACHE_FILE" | sed 's/.*"\([^"]*\)"$/\1/')
+IN_PROGRESS_OPT=$(grep -A3 '"status_options"' "$CACHE_FILE" | grep -oE '"in_progress":\s*"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/')
+TODO_OPT=$(grep -A3 '"status_options"' "$CACHE_FILE" | grep -oE '"todo":\s*"[^"]+"' | sed 's/.*"\([^"]*\)"$/\1/')
+OWNER=$(grep -oE '"owner":\s*"[^"]+"' "$CACHE_FILE" | sed 's/.*"\([^"]*\)"$/\1/')
+PROJECT_NUM=$(grep -oE '"project_number":\s*[0-9]+' "$CACHE_FILE" | grep -oE '[0-9]+')
+
+if [[ -z "$PROJECT_ID" || -z "$STATUS_FIELD_ID" || -z "$IN_PROGRESS_OPT" ]]; then
+  log "cache fields missing (project_id/status_field_id/in_progress)"
+  exit 0
+fi
+
+# Default repo = current repo (parse from origin URL).
+DEFAULT_REPO=$(git config --get remote.origin.url 2>/dev/null \
+  | sed -E 's|^.*[:/]([^/]+/[^/.]+)(\.git)?$|\1|' || true)
+
+flip_one() {
+  local repo_part="$1"
+  local issue_num="$2"
+  local repo
+  if [[ -z "$repo_part" ]]; then
+    repo="$DEFAULT_REPO"
+  else
+    repo="$repo_part"
+  fi
+
+  if [[ -z "$repo" || -z "$issue_num" ]]; then
+    log "  skip: empty repo or issue_num"
+    return
+  fi
+
+  local issue_url="https://github.com/$repo/issues/$issue_num"
+  log "  → flip $issue_url"
+
+  # Find project item id + current Status matching this URL via gh GraphQL.
+  # Filter in --jq (not GraphQL var) so query body 단순.
+  # Output: 2 lines — id\nstatus_name (status 가 없으면 빈 줄).
+  local item_data
+  item_data=$(gh api graphql -F project_id="$PROJECT_ID" -f query='
+    query($project_id: ID!) {
+      node(id: $project_id) {
+        ... on ProjectV2 {
+          items(first: 100) {
+            nodes {
+              id
+              fieldValueByName(name: "Status") {
+                ... on ProjectV2ItemFieldSingleSelectValue { name }
+              }
+              content {
+                ... on Issue { url }
+                ... on PullRequest { url }
+              }
+            }
+          }
+        }
+      }
+    }' --jq ".data.node.items.nodes[] | select(.content.url == \"$issue_url\") | \"\\(.id)|\\(.fieldValueByName.name // \"\")\"" 2>/dev/null \
+    | head -1)
+
+  if [[ -z "$item_data" ]]; then
+    log "    item not found in project — issue may not be added (skip)"
+    return
+  fi
+
+  local id current_status
+  id="${item_data%%|*}"
+  current_status="${item_data#*|}"
+
+  if [[ -z "$id" ]]; then
+    log "    item id parse failed"
+    return
+  fi
+
+  log "    current status: ${current_status:-(none)}"
+
+  # Idempotent: only flip if currently Todo or no status set.
+  # Don't change "In Progress", "Done", "Cancelled", "Pending", etc.
+  case "${current_status:-}" in
+    "" | "Todo" | "To Do" | "Backlog")
+      gh project item-edit --id "$id" --project-id "$PROJECT_ID" \
+        --field-id "$STATUS_FIELD_ID" --single-select-option-id "$IN_PROGRESS_OPT" \
+        --format json > /dev/null 2>&1 && \
+        log "    ✅ → In Progress" || log "    ❌ flip API failed"
+      ;;
+    *)
+      log "    skip: already in '$current_status'"
+      ;;
+  esac
+}
+
+# Iterate references
+echo "$ISSUE_REFS" | while IFS= read -r ref; do
+  [[ -z "$ref" ]] && continue
+  if [[ "$ref" =~ ^([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)#([0-9]+)$ ]]; then
+    flip_one "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  elif [[ "$ref" =~ ^#([0-9]+)$ ]]; then
+    flip_one "" "${BASH_REMATCH[1]}"
+  fi
+done
+
+exit 0

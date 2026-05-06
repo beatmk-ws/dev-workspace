@@ -1,6 +1,23 @@
 {
   "permissions": {
-    "allow": []
+    "allow": [
+      "Bash(git checkout *)",
+      "Bash(git pull *)",
+      "Bash(git merge --no-ff feature/phase-4-infra-consolidation -m ' *)",
+      "Bash(git tag *)",
+      "Bash(git push *)",
+      "Bash(curl -s -o /dev/null -w \"Status: %{http_code}\\\\n\" http://192.168.20.11:8929/)",
+      "Bash(curl -s -o /dev/null -w \"Sign-in page: %{http_code}\\\\n\" http://192.168.20.11:8929/users/sign_in)",
+      "Bash(curl -sL http://192.168.20.11:8929/help)",
+      "Bash(MSYS_NO_PATHCONV=1 docker exec gitlab cat /opt/gitlab/embedded/service/gitlab-rails/VERSION)",
+      "Bash(MSYS_NO_PATHCONV=1 docker exec gitlab cat /opt/gitlab/version-manifest.txt)",
+      "Bash(git stash *)",
+      "Bash(git merge --no-ff feature/phase-5-gitlab -m ' *)",
+      "Edit(~/.claude/skills/setup/**)"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\erako\\.claude\\skills"
+    ]
   },
   "hooks": {
     "PreToolUse": [
@@ -9,8 +26,8 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(git *)",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",
+            "if": "Bash(git *)",
             "timeout": 10
           }
         ]

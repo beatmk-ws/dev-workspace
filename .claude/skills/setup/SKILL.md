@@ -233,46 +233,100 @@ v0.7.8 이 v0.9.0 *후*에 나오는 것 = 정상. train 별로 독립 timeline.
 **파일 4**: `feedback-issue-driven-workflow.md`
 ```markdown
 ---
-name: Issue-driven workflow
-description: 모든 작업 = GitHub Issue 1:1. commit/PR 에 Refs/Closes #N 무조건. 강제 layer 점진 도입.
+name: Issue-driven workflow — Plan ↔ Issue 1:1 자동 sync
+description: 모든 user-visible 의미 단위 = GitHub Issue 1개. TodoWrite 항목은 #N 컨벤션 + PostToolUse hook 으로 Project Status 자동 동기화. /issue 는 ad-hoc only. 검증 실패 시 reopen.
 type: feedback
 ---
 
-## 룰
+## Plan ↔ Issue 1:1 (핵심 모델)
 
-### 새 작업 시작 시
-1. **코드 작업 *전* `gh issue create`** — 사용자 요청 받자마자
-2. issue 에 채울 필드:
-   - title: `[v0.X.Y] 작업 요약`
-   - body: Why / What / Scope / Acceptance / **Priority (P0~P3)** / **Validation Status**
-   - milestone: 시리즈 다음 release
-   - label: bug / feature / hotfix / chore / `series:v0.X.x` / `track:*`
-3. issue 번호 받아서 작업 시작
+> **모든 user-visible 의미 단위 작업 = GitHub Issue 1개.** TodoWrite plan 항목 모두 issue 와 매핑되어야 함. issue 없는 todo / todo 없는 작업 0%. 내부 sub-step (코드 디테일) 은 issue 가 아니라 commit msg 에.
 
-### 작업 중 새 이슈 발견
-- 현재 issue 와 다른 이슈면 **즉시 별도** `gh issue create`
-- 한 issue 에 여러 fix 섞지 X
-- 사용자가 추가 ask 하면 → 새 issue 또는 같은 issue refs
+### Granularity
 
-### Commit
-- 모든 commit 에 `Refs #N` (진행 중) 또는 `Closes #N` (마지막)
+| 단위 | Issue? | 비고 |
+|---|---|---|
+| 사용자에게 보이는 의미 단위 | ✅ 1 issue | 보통 1~수 commit |
+| 그 issue 안의 sub-step | ❌ todo + commit msg | issue X |
+| ad-hoc out-of-plan idea | ✅ 1 issue (`/issue`) | 현재 plan 과 별도 |
+| Phase 전체 | ❌ milestone 1개 | 안에 issue N |
+
+### TodoWrite content 컨벤션 (절대)
+
+모든 TodoWrite 항목 형식: `#N 작업명` (예: `#42 PreviewBlock transform 색상`)
+- `#N` = 이미 생성된 GitHub Issue 번호
+- PostToolUse hook 이 parsing → Project board "Status" 자동 sync
+- prefix 없는 todo: hook 이 무시 + warning
+
+### Plan → Issue 자동 흐름
+
+1. 작업 받으면 user-visible 단위 분해
+2. 각 단위마다 즉시 `gh issue create` (현재 active milestone)
+3. 받은 issue 번호로 TodoWrite plan: `#N 작업명`
+4. todo `in_progress` 변경 → hook 자동 Status="In Progress"
+5. 작업 완료 → commit `Closes #N` (todo `completed` 는 close trigger 아님)
+6. PR merge → GitHub 자동 close
+
+### Status sync hook
+
+`.claude/hooks/todowrite-issue-sync.sh` (PostToolUse on TodoWrite):
+- todo `pending → in_progress`: Project Status="In Progress"
+- 다른 전이는 무시
+- settings.json 등록 (Phase 10)
+
+### 검증 실패 → Reopen (별도 issue X)
+
+검증에서 회귀/실패 발견 시:
+1. **새 issue 만들지 X**
+2. `gh issue reopen #N`
+3. Project Status="Failed Validation" (custom option 필요)
+4. 다시 fix → commit `Closes #N` (재검증 통과 시 또 close)
+
+Trigger: 사용자 "검증 실패", "회귀", "다시 안 됨" 발화 + Claude 가 closed issue 후보 매칭 → confirm 후 reopen.
+
+## /issue skill 의 역할 (ad-hoc only)
+
+자동 plan 분해와 헷갈리지 말 것. `/issue` 는 **현재 plan 무관한 추가 idea** 시에만:
+
+**사용자 발화 trigger** (Claude 가 감지 시 멈추고 `/issue` 제안):
+- `이것도`, `별도로 빼서`, `다음에 하자`, `근데 이거는`, `참고로 ~도 이상`, `같이 좀`, `~도 추가`, `나중에 ~도`
+
+**작업 중 발견 trigger**:
+- 다른 파일/도메인의 out-of-scope 회귀
+- 코드 `// TODO` 가 별도 task
+- 회귀가 *다른 시리즈* release 결과 → `/hotfix` 제안 (`/issue` 아님)
+
+## /milestone 자동 trigger (scope 성장 시)
+
+**Trigger 패턴**:
+- 단일 milestone 안에서 ≥X 시간 / ≥Y commit 누적
+- 사용자 발화: `다음 시리즈`, `v0.X.Y 부터`, `새 phase 로`
+- plan 짜다 sub-issue ≥5 식별, 같은 단위
+- 현재 milestone 이 `lastReleased` 인데 새 작업 시작
+
+**Ask 패턴** (`AskUserQuestion`):
+```
+이 작업은 현재 milestone $CURRENT scope 를 넘는 것 같습니다.
+- 현재 milestone 에 그대로
+- 다음 milestone $NEXT 에 issue 생성 후 backlog
+- 새 milestone $PROPOSED 로 분리 → /milestone 호출
+```
+
+## Commit / PR
+
+- 모든 commit 에 `Refs #N` / 마지막은 `Closes #N`
 - 예외 X — chore commit 도 issue 묶어서 close
-- Multi-repo: 각 repo 에 동일 title issue 생성 + cross-reference
-
-### PR
+- Multi-repo: 각 repo 에 동일 title issue + cross-reference
 - PR body 에 `Closes #N` 무조건
-- multi-issue: `Closes #N, Closes #M`
-- PR template 자동 prompt
 
-### Validation 추적
-- 매 작업의 Acceptance criteria 가 검증되면 issue 의 Validation Status field 갱신
-- 사용자에게 "검증 시나리오 통과?" 질문 후 close
-- 검증 미진이면 close 보류 + Validation Status="Pending User Verification"
+## Claude 셀프 체크리스트 (매 turn)
 
-### Priority 제안
-- 작업 시작 시 Claude 가 P0~P3 추천 (근거: 보안/사용자 워크플로 차단/단순 nice-to-have)
-- 사용자 동의 후 issue 의 Priority field 채움
-- Backlog 정리 시 priority 기반 sort
+1. 작업 지시 받음 → user-visible 단위 분해 → 각각 `gh issue create` → TodoWrite (`#N 작업명`)
+2. todo `in_progress` → hook 자동 Status sync (수동 X)
+3. 모든 commit 에 `Refs #N` / 마지막 `Closes #N`
+4. ad-hoc idea trigger 잡으면 → 멈추고 `/issue` 제안
+5. scope 성장 감지 → milestone trigger ask
+6. 검증 실패 보고 → 새 issue X, reopen + Status="Failed Validation"
 
 ## 강제 layer
 | Layer | 강제력 | 도입 단계 |
@@ -282,7 +336,8 @@ type: feedback
 | .githooks/commit-msg | local 100% (모든 contributor) | standard |
 | GitHub Action pr-issue-check | PR merge gate 100% | strict |
 | GitHub branch protection | main push gate 100% | strict (manual settings) |
-| Claude Code Hook PreToolUse | harness 차원 100% | paranoid |
+| Claude Code PreToolUse hook (commit issue check) | harness 차원 100% | paranoid |
+| Claude Code PostToolUse hook (todo→issue Status sync) | harness 차원 자동 sync | paranoid |
 ```
 
 **파일 5** (선택, multi-repo 면): `feedback-plan-vs-issue-source-of-truth.md`
@@ -326,17 +381,39 @@ GitHub-down 상황 대비 + Claude 시작 시 빠른 컨텍스트 로드용 mani
 - Co-Authored-By trailer 포함
 - **모든 commit 에 GitHub Issue 참조 필수** — `Refs #N` (진행 중) 또는 `Closes #N` (완료). 예외 없음.
 
-### Issue-driven workflow (필수)
+### Issue-driven workflow — Plan ↔ Issue 1:1 자동 sync (필수)
 
-> 모든 작업은 GitHub Issue 와 1:1. 새 작업 시작 전 `gh issue create`. 모든 commit/PR 에 `Refs/Closes #N`.
+> 모든 user-visible 의미 단위 = GitHub Issue 1개. TodoWrite plan 항목은 모두 issue 와 매핑. 자세한 룰: memory/feedback-issue-driven-workflow.md.
 
-- **새 작업 시작 시**: `gh issue create --milestone "v0.X.Y" --label "..." --title "[v0.X.Y] ..." --body "..."` → issue #N 받음
-- **사용자가 이미 kanban/issue 만들었으면**: 그 번호 사용 (새로 만들지 X)
-- **작업 중 새 이슈 발견**: 즉시 별도 `gh issue create`. 한 issue 에 여러 fix 섞지 X.
-- **Multi-repo**: 각 repo 에 동일 title 의 issue 생성 (또는 master issue + 각 repo 의 sub-issue reference)
-- **PR 생성 시**: PR body 에 `Closes #N` 무조건. PR template 자동 prompt.
-- **Priority 제안**: 작업 시작 시 P0~P3 제안 + 사용자 동의 후 issue 의 Priority field 갱신
-- **Validation 추적**: Acceptance criteria 검증되면 Validation Status field 갱신, close 전 사용자 확인
+**Granularity**:
+- user-visible 의미 단위 = 1 issue
+- 그 안의 sub-step = todo + commit msg 만 (issue X)
+- ad-hoc out-of-plan = 별도 1 issue (`/issue` skill)
+- Phase 전체 = 1 milestone
+
+**TodoWrite content 컨벤션**:
+- 모든 todo 형식: `#N 작업명` (예: `#42 PreviewBlock 색상`)
+- `#N` = GitHub Issue 번호
+- PostToolUse hook (`.claude/hooks/todowrite-issue-sync.sh`) 이 Project "Status" 자동 sync
+
+**Plan → Issue 자동 흐름**:
+1. 작업 받으면 user-visible 단위 분해 → 각각 `gh issue create` (현재 active milestone)
+2. 받은 #N 으로 TodoWrite plan
+3. todo `in_progress` → hook 자동 Status="In Progress"
+4. 완료 → commit `Closes #N` (close trigger)
+5. PR merge → GitHub 자동 close
+
+**검증 실패 → Reopen** (새 issue X): `gh issue reopen #N` + Status="Failed Validation". Trigger: "검증 실패", "회귀 났어", "다시 안 됨" 발화.
+
+**`/issue` skill = ad-hoc out-of-plan only**:
+- 발화 trigger: `이것도`, `별도로`, `다음에 하자`, `근데 이거는`, `~도 추가`
+- 다른 시리즈 release 회귀 발견 → `/hotfix` 제안
+
+**`/milestone` 자동 trigger** (scope 성장): 단일 milestone 안 ≥X 시간 / ≥Y commit, 사용자 `다음 시리즈/새 phase` 발화, sub-issue ≥5 클러스터 → `AskUserQuestion`: 현재 milestone 유지 / 다음 milestone 으로 / 새 milestone 분리
+
+**Multi-repo**: 각 repo 에 동일 title 의 issue 생성 (또는 master issue + 각 repo 의 sub-issue reference)
+
+**PR 생성 시**: PR body 에 `Closes #N` 무조건. PR template 자동 prompt.
 
 ### 버전 시리즈 정체성
 
@@ -709,63 +786,76 @@ gh project field-create $PROJECT --owner "$OWNER" --name "Validation Status" --d
 
 ---
 
-## Phase 7 — Git hooks: commit-msg + post-commit (standard 이상)
+## Phase 7 — Git commit-msg hook (standard 이상)
 
-각 repo 에 dev-workspace/templates/githooks/ 의 hook 두 개 설치 + bootstrap script. cross-repo 지원 + Status auto-flip 까지 포함.
+각 repo 에 native git hook 또는 Husky 설정.
 
-```bash
-DEV_WORKSPACE="$(cd "$(dirname "$0")/.." && pwd)"  # /setup skill 호출 시 dev-workspace root
-
-for repo in $REPOS; do
-  cd ${BASE_DIR}/${repo}
-  mkdir -p .githooks .claude/hooks
-  
-  # 1. commit-msg — Refs/Closes #N 검증 (cross-repo `org/repo#N` 인식)
-  cp ${DEV_WORKSPACE}/templates/githooks/commit-msg .githooks/
-  
-  # 2. post-commit — Status auto-flip (Todo → In Progress, idempotent)
-  cp ${DEV_WORKSPACE}/templates/githooks/post-commit .githooks/
-  
-  # 3. bootstrap script — post-commit 첫 호출 시 자동 실행 (.project-cache.json 생성)
-  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/bootstrap-project-cache.sh .claude/hooks/
-  
-  # 4. PRIMARY 가 아닌 repo (full plan.json 없음) 면 project-config.json 도 추가
-  if [[ "$repo" != "$PRIMARY_REPO" ]]; then
-    cp ${DEV_WORKSPACE}/templates/claude-config/project-config.template.json .claude/project-config.json
-    sed -i "s|{{GITHUB_OWNER}}|${GITHUB_ORG}|g; s|{{PROJECT_NUMBER}}|${PROJECT_NUM}|g" .claude/project-config.json
-  fi
-  
-  chmod +x .githooks/* .claude/hooks/*.sh
-  git config core.hooksPath .githooks
-done
-```
-
-→ commit 시점부터 issue # 없으면 reject (commit-msg). 그 후 post-commit 이 자동으로 Project Status 를 Todo → In Progress flip.
-
-### 동작 검증
+### Native git hook (의존성 0)
 
 ```bash
-cd ${BASE_DIR}/${PRIMARY_REPO}
-# 의도적 잘못된 commit (issue # 없이) — reject 검증
-echo "test" > /tmp/test.txt && git add /tmp/test.txt 2>/dev/null
-echo "bare commit" | git commit -F - || echo "✅ commit-msg rejected"
-git rm /tmp/test.txt 2>/dev/null
+mkdir -p .githooks
+cat > .githooks/commit-msg <<'EOF'
+#!/bin/sh
+# /setup 가 설치한 commit-msg hook — issue 참조 강제
+# 자세한 룰은 memory/feedback-issue-driven-workflow.md
+
+commit_msg=$(cat "$1")
+
+# 합법적인 commit 형식:
+# - Refs #N (진행 중)
+# - Closes #N / Fixes #N / Resolves #N (마지막)
+# - merge commits / revert commits 는 자동 통과
+# - amend / rebase 도 통과
+if echo "$commit_msg" | grep -qE "^(Merge|Revert)"; then
+  exit 0
+fi
+
+if echo "$commit_msg" | grep -qE "(Refs|Closes|Fixes|Resolves) #[0-9]+"; then
+  exit 0
+fi
+
+echo "❌ Commit message must reference a GitHub Issue."
+echo "   - Use 'Refs #N' for in-progress commits"
+echo "   - Use 'Closes #N' (or Fixes/Resolves) for the last commit"
+echo ""
+echo "   If you really need to bypass (rare), use --no-verify."
+echo "   Convention: memory/feedback-issue-driven-workflow.md"
+exit 1
+EOF
+chmod +x .githooks/commit-msg
+git config core.hooksPath .githooks
 ```
+
+→ commit 시점부터 issue # 없으면 reject.
 
 ---
 
 ## Phase 8 — GitHub Action (strict 이상)
 
-`templates/github/workflows/pr-issue-check.yml` 을 각 repo 의 `.github/workflows/` 로 복사. PR body/title 에 `Closes/Refs #N` 없으면 fail. cross-repo `org/repo#N` + multi-#N (`Closes #16 #17`) 인식.
+`.github/workflows/pr-issue-check.yml`:
 
-```bash
-for repo in $REPOS; do
-  mkdir -p ${BASE_DIR}/${repo}/.github/workflows
-  cp ${DEV_WORKSPACE}/templates/github/workflows/pr-issue-check.yml ${BASE_DIR}/${repo}/.github/workflows/
-done
+```yaml
+name: PR Issue Reference Check
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify PR body has issue reference
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if echo "$BODY" | grep -qE "(Closes|Fixes|Resolves|Refs) #[0-9]+"; then
+            echo "✅ PR references an issue"
+            exit 0
+          else
+            echo "::error::PR body must contain 'Closes #N' or 'Refs #N'"
+            echo "Convention: memory/feedback-issue-driven-workflow.md"
+            exit 1
+          fi
 ```
-
-→ PR open/edit/synchronize/reopened 시 자동 실행. 참조된 issue 가 closed 면 warning. branch protection (Phase 9) 결합 시 100% 강제.
 
 ---
 
@@ -794,33 +884,106 @@ multi-repo 면 모든 repo 에 동일 적용.
 
 ---
 
-## Phase 10 — Claude Code PreToolUse Hook (paranoid)
+## Phase 10 — Claude Code Hooks (paranoid)
 
-`.claude/hooks/check-commit-issue.sh` (template: `dev-workspace/templates/claude-config/hooks/check-commit-issue.sh`) 복사 + `.claude/settings.json` 의 PreToolUse Bash matcher 에 entry 추가.
+두 hook 을 `.claude/settings.json` 에 등록 — PreToolUse (commit issue 검증) + PostToolUse (todo→issue Status 자동 sync).
 
-```bash
-for repo in $REPOS; do
-  cp ${DEV_WORKSPACE}/templates/claude-config/hooks/check-commit-issue.sh ${BASE_DIR}/${repo}/.claude/hooks/
-  chmod +x ${BASE_DIR}/${repo}/.claude/hooks/check-commit-issue.sh
-done
-# settings.json 의 PreToolUse Bash matcher 에 이미 entry 포함됨
-# (templates/claude-config/settings.template.json 참조 — git commit* 패턴 매칭)
-```
+### 10a. `.claude/settings.json` 등록
 
-`templates/claude-config/settings.template.json` 의 PreToolUse 섹션:
 ```json
 {
-  "matcher": "Bash",
-  "hooks": [
-    { "type": "command", "if": "Bash(git *)",        "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",   "timeout": 10 },
-    { "type": "command", "if": "Bash(git commit*)",  "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"", "timeout": 10 }
-  ]
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node $CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.js",
+            "matcher_pattern": "^git commit"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",
+            "if": "Bash(git *)",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
 
-→ Claude 가 git commit 호출 직전 hook 검증. commit-msg hook 보다 빠른 피드백 (Claude UI 에 reject 즉시 표시 + Bash tool 실행 자체 차단). bypass: `--no-verify` (commit-msg hook 도 같이 skip 됨).
+### 10b. `.claude/hooks/check-commit-issue.js` (PreToolUse)
 
-검증된 7 case: bare reject / Refs #N pass / cross-repo / Merge auto-pass / amend / --no-verify / heredoc.
+```javascript
+const input = require('fs').readFileSync(0, 'utf8');
+const data = JSON.parse(input);
+const cmd = data.tool_input.command || '';
+const match = cmd.match(/-m\s+["'][\s\S]*?(Refs|Closes|Fixes|Resolves)\s+#\d+/);
+if (!match) {
+  console.error("❌ git commit must reference an issue (Refs/Closes #N).");
+  process.exit(2);  // 2 = block
+}
+process.exit(0);
+```
+
+### 10c. `.claude/hooks/todowrite-issue-sync.sh` (PostToolUse — Plan↔Issue 자동 sync)
+
+TodoWrite 의 todo `in_progress` 진입 시 GitHub Project Status field 를 "In Progress" 로 동기화. todo content 의 `#N` prefix 로 issue 매핑.
+
+핵심 로직:
+1. stdin 으로 받은 hook payload 에서 `tool_input.todos` 추출
+2. `.claude/hooks/.todo-state.json` (이전 state) 와 diff
+3. `pending|completed → in_progress` 진입한 todo 의 content 에서 `^#(\d+)` parse
+4. `gh api graphql` 로 Project item ID lookup → Status field option = "In Progress" set
+5. 새 state 를 `.todo-state.json` 에 저장
+6. **항상 exit 0** (Claude blocking 방지)
+
+전체 스크립트는 cir-forensic-ai-dashboard `.claude/hooks/todowrite-issue-sync.sh` 참고 (이 setup skill 이 새 프로젝트에 그 스크립트를 그대로 복사 — 신규 프로젝트 구조에 맞게 변수만 조정).
+
+### 10d. `.claude/hooks/bootstrap-project-cache.sh` (cache 초기화)
+
+`.claude/plan.json` 의 `sourceOfTruth.kanban` URL 에서 owner / project number 파싱 → `gh api graphql` 로 Project ID + Status field ID + 옵션 ID 조회 → `.claude/hooks/.project-cache.json` 저장. todowrite-issue-sync.sh 가 처음 실행 시 자동 호출.
+
+cir-forensic 의 `.claude/hooks/bootstrap-project-cache.sh` 가 reference impl. 새 프로젝트에 그대로 복사.
+
+### 10e. `.gitignore` 갱신
+
+```
+.claude/hooks/.todo-state.json
+.claude/hooks/.project-cache.json
+.claude/hooks/sync.log
+```
+
+### 10f. Project board 에 "Failed Validation" Status 옵션 추가
+
+검증 실패 reopen 흐름을 위해 Project Status field 의 옵션에 "Failed Validation" 추가:
+
+```bash
+# GraphQL mutation 으로 새 single-select option 추가
+# (수동 GitHub UI 추가가 더 간단할 수 있음 — 사용자에게 안내)
+```
+
+수동 가이드:
+1. https://github.com/users/$OWNER/projects/$NUM 접속
+2. Status field 옵션 추가: "Failed Validation"
+3. 색상은 빨강 (검증 실패 visibility)
+
+→ Claude 가 git commit 호출 직전에 commit-issue hook 이 검증, todo write 직후 todowrite-issue-sync 가 status 동기화. **망각 100% 방지 + 수동 sync 노동 제거** (harness 차원).
 
 ---
 

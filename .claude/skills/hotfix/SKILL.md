@@ -1,10 +1,10 @@
 ---
 name: hotfix
-description: 릴리즈된 시리즈의 회귀 fix workflow 자동 분기. memory/feedback-cross-version-fix-branching.md 룰 따라 — 현재 작업 stash → main checkout → vX.Y.Z-hotfix 분기 (4 repo 동명, no `feature/` prefix) → hotfix issue 생성 (template). 사용자가 코드 fix 끝나면 commit/push/release 는 사용자 또는 /release skill 호출.
+description: 릴리즈된 시리즈의 회귀 fix workflow 자동 분기. 버전 미지정 시 released tag 목록을 select 로 제시. memory/feedback-cross-version-fix-branching.md 룰 따라 — 현재 작업 stash → main checkout → vX.Y.Z-hotfix 분기 (4 repo 동명, no `feature/` prefix) → hotfix issue 생성 (template). 사용자가 코드 fix 끝나면 commit/push/release 는 사용자 또는 /release skill 호출.
 allowed_tools: [Bash, Read, Write, AskUserQuestion]
 ---
 
-# `/hotfix vX.Y.Z` — Hotfix 분기 자동
+# `/hotfix [vX.Y.Z]` — Hotfix 분기 자동
 
 작업 중 다른 시리즈의 회귀 발견 → **현재 작업 brand 에 섞지 말고** hotfix 분기. memory/feedback-cross-version-fix-branching.md 룰 자동 실행.
 
@@ -14,10 +14,11 @@ allowed_tools: [Bash, Read, Write, AskUserQuestion]
 
 ## Args
 
-`$ARGUMENTS` — 필수: hotfix 대상 릴리즈 태그 (semantic suffix `-hotfix` 자동 부착)
+`$ARGUMENTS` — **선택**: hotfix 대상 릴리즈 태그 (semantic suffix `-hotfix` 자동 부착)
 - `v0.5.3` — `v0.5.3-hotfix` 브랜치 생성
 - `v0.6.2` — `v0.6.2-hotfix`
 - `v0.5.3-rc1-hotfix` — 그대로 사용 (-hotfix 이미 있으면)
+- 비어 있으면 Phase 0 에서 released tag 목록을 `AskUserQuestion` select 로 제시
 
 옵션 flag:
 - `--no-issue` — issue 생성 스킵 (사용자가 별도 생성 예정)
@@ -25,11 +26,41 @@ allowed_tools: [Bash, Read, Write, AskUserQuestion]
 
 ---
 
-## Phase 0 — Pre-flight
+## Phase 0 — Pre-flight + 대상 release 선택
+
+### 0a. 버전 미지정 시 select 제공
+
+`$ARGUMENTS` 가 비어 있으면 released tag 목록을 보여주고 선택받기:
 
 ```bash
-RELEASED="$1"  # 예: v0.5.3
-[[ -z "$RELEASED" ]] && { echo "❌ Usage: /hotfix vX.Y.Z"; exit 1; }
+git fetch --tags --quiet
+
+# Released tag 후보: vX.Y.Z 또는 vX.Y.Z-suffix (단 -hotfix 제외 — hotfix 의 hotfix 는 별도 처리)
+# 최근 10개를 semver 정렬 (역순)
+RELEASED_TAGS=$(git tag -l 'v[0-9]*' | grep -v '\-hotfix$' | sort -V | tail -10 | tac)
+```
+
+`AskUserQuestion`:
+```
+Question header: "Hotfix 대상 릴리즈 선택"
+Question:
+  어느 릴리즈의 회귀를 fix?
+  (이미 -hotfix 인 brand 에서 호출했으면 cancel 후 재시작)
+
+Options (예시 — 최근 release 위주, 최대 3개 + Other):
+  - v0.5.3 (2026-04-30, 최근 release)
+  - v0.5.2 (2026-04-29)
+  - v0.6.2 (workspace 트랙)
+  - Other / 직접 입력
+```
+
+"Other" 선택 시 follow-up free-form question 으로 새 태그 입력 (`v0.4.3` 같은 옛 release 등).
+
+### 0b. 검증 + -hotfix 부착
+
+```bash
+RELEASED="$1_또는_select_결과"
+[[ -z "$RELEASED" ]] && { echo "❌ 대상 release 미선택, 종료"; exit 1; }
 [[ "$RELEASED" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "❌ Invalid version format"; exit 1; }
 
 # -hotfix 자동 부착

@@ -1,10 +1,10 @@
 ---
 name: release
-description: 릴리즈 ritual 자동 실행. milestone vX.Y.Z 의 모든 issue close 검증 → changelog 자동 생성 → PR open + merge --no-ff → tag → (multi-repo) container retag + Caddy + stable worktree 갱신 → milestone close + plan.json/memory archive 갱신. 사용자 검증/approve 단계는 명시적으로 멈추고 묻는다.
+description: 릴리즈 ritual 자동 실행. 버전 미지정 시 open milestone + 현재 브랜치 추천 select 제공. milestone vX.Y.Z 의 모든 issue close 검증 → changelog 자동 생성 → PR open + merge --no-ff → tag → (multi-repo) container retag + Caddy + stable worktree 갱신 → milestone close + plan.json/memory archive 갱신. 사용자 검증/approve 단계는 명시적으로 멈추고 묻는다.
 allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 ---
 
-# `/release vX.Y.Z` — 릴리즈 ritual 자동
+# `/release [vX.Y.Z]` — 릴리즈 ritual 자동
 
 릴리즈는 **빼먹으면 깨지는 의식**. CLAUDE.md 의 "릴리즈 ritual" 을 자동으로 순서대로 실행. **destructive 단계 전에는 반드시 사용자 confirm**.
 
@@ -14,10 +14,11 @@ allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 
 ## Args
 
-`$ARGUMENTS` — 필수: 릴리즈 태그
+`$ARGUMENTS` — **선택**: 릴리즈 태그
 - `v0.5.4` — 정규 minor release
 - `v0.5.3-hotfix` — semantic suffix hotfix release
 - `v0.7.0-rc1` — release candidate
+- 비어 있으면 Phase 0 에서 open milestone 목록 + 현재 브랜치명 추천을 `AskUserQuestion` select 로 제시
 
 옵션 flag:
 - `--dry-run` — 실제 push/merge/tag 없이 검증만
@@ -26,17 +27,65 @@ allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 
 ---
 
-## Phase 0 — Pre-flight
+## Phase 0 — Pre-flight + 버전 선택
+
+### 0a. 버전 미지정 시 select 제공
+
+`$ARGUMENTS` 가 비어 있으면:
 
 ```bash
-TAG="$1"  # 예: v0.5.4
-[[ -z "$TAG" ]] && { echo "❌ Usage: /release vX.Y.Z"; exit 1; }
+CURRENT_BRANCH=$(git branch --show-current)
+
+# Open milestone 목록 (multi-repo 면 모든 repo 합쳐서 unique)
+if [[ "$IS_MULTI_REPO" == "true" ]]; then
+  OPEN_MS=$(for repo in $REPOS; do
+    gh api "repos/$OWNER/$repo/milestones?state=open" --jq '.[].title'
+  done | sort -u)
+else
+  OPEN_MS=$(gh api "repos/$OWNER/$REPO/milestones?state=open" --jq '.[].title' | sort -u)
+fi
+
+# 추천 우선순위:
+#   1. CURRENT_BRANCH 가 v 형태면 최상단 ("현재 브랜치")
+#   2. plan.json currentSeries.*.active milestone (있으면)
+#   3. 나머지 open milestone (semver 정렬)
+```
+
+`AskUserQuestion`:
+```
+Question header: "릴리즈할 버전 선택"
+Question:
+  어느 milestone 을 릴리즈?
+  (현재 브랜치: $CURRENT_BRANCH)
+
+Options (예시):
+  - v0.5.3-hotfix (현재 브랜치, active hotfix)
+  - v0.5.4 (next planned, log parser polish)
+  - v0.5.5 (forensic 기능 추가)
+  - v0.6.3 (workspace 트랙)
+  - v0.7.0 (perf overhaul)
+  - Other / 새 버전 입력
+```
+
+옵션 4개 초과 시 가장 우선순위 높은 3개 + "Other" 표시. "Other" 선택 시 follow-up free-form question 으로 새 태그 입력.
+
+### 0b. 검증
+
+```bash
+TAG="$1_또는_select_결과"
+[[ -z "$TAG" ]] && { echo "❌ 버전 미선택, 종료"; exit 1; }
 [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$ ]] || { echo "❌ Invalid tag format. Use vX.Y.Z or vX.Y.Z-suffix"; exit 1; }
 
 # 현재 branch = TAG 이름과 매칭? (semantic suffix 컨벤션 — feedback-branch-naming-version-suffix.md)
 CURRENT_BRANCH=$(git branch --show-current)
 echo "Current branch: $CURRENT_BRANCH"
 echo "Releasing: $TAG"
+
+# 브랜치-태그 mismatch 시 경고 + confirm
+if [[ "$CURRENT_BRANCH" != "$TAG" && "$CURRENT_BRANCH" != "main" ]]; then
+  echo "⚠ Branch ($CURRENT_BRANCH) ≠ tag ($TAG). 진행할까?"
+  # AskUserQuestion: yes / cancel
+fi
 
 # multi-repo 감지 — .claude/plan.json 의 sourceOfTruth.tasks 에서 multi-repo URL 추출
 if [[ -f .claude/plan.json ]] && grep -q "{dashboard,be,container}" .claude/plan.json; then

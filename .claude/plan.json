@@ -1,6 +1,6 @@
 {
   "version": "0.7.0",
-  "lastUpdated": "2026-04-24",
+  "lastUpdated": "2026-05-07",
   "phases": {
     "phase-1-templates": {
       "status": "completed",
@@ -82,6 +82,18 @@
         "windows-firewall": { "status": "completed", "description": "방화벽 규칙: 53 TCP/UDP, 8443 TCP (Private/Domain profile only). 네트워크 프로파일 Public→Private 변경" },
         "team-setup-doc": { "status": "completed", "description": "infra/docs/TEAM-SETUP.md — DNS 추가 + Caddy CA 설치 OS별(Win/Mac/Linux) 가이드" },
         "framework-grain-rule": { "status": "completed", "description": "agent-directives.md rule 16 추가 — 프레임워크 통합 시 reference impl 우선, sunk-cost patching 함정 경계 (BlockSuite 통합 사례 기반)" }
+      }
+    },
+    "phase-8-pentest-onboarding": {
+      "status": "in_progress",
+      "description": "cir-pentest-* 4개 repo (be/dashboard/extension/scanner) onboarding — cir-forensic 패턴 정렬 + LAN HTTPS/CoreDNS 라우팅 + 자체 docker-compose (scanner) + stable worktree",
+      "tasks": {
+        "dev-workspace-infra": { "status": "completed", "description": "Corefile에 *.internal pentest 도메인 추가, Caddyfile에 cir-pentest.localhost/:8889/cir-pentest.internal:8443 블록 (same-origin /api/*), docker-compose에 :8889 + PENTEST_DASHBOARD_DIST 볼륨, registry.json dashboardStatic+beStable+scanner alwaysOn, .env(.example) 포트 변수 — 검증 완료 (issue #6)" },
+        "cir-pentest-ai-be": { "status": "completed", "description": "feature/phase-8-onboarding-alignment — .env(.example), .claude/{settings.local.json,project-config.json,hooks/{bootstrap-project-cache.sh,check-commit-issue.sh}}, CLAUDE.md 154→284줄(Issue-driven workflow + Agent Directives 1-16 + BE-Specific), application-local.yml CORS 보강(cir-pentest.internal:8443/*.internal/192.168.*/*.localhost)" },
+        "cir-pentest-ai-dashboard": { "status": "completed", "description": "feature/phase-8-onboarding-alignment — .env.example/.env (VITE_SERVER_URL=빈값 same-origin), vite.config.ts proxy /api→8084, CLAUDE.md Agent Directives 1-16, .claude/references.json 신규 (ASM/Pentest 도메인: 5 tool 카테고리 + 11 reference DB + finding architecture)" },
+        "cir-pentest-ai-extension": { "status": "completed", "description": "feature/phase-8-claude-setup — .claude/ 전체 신규(settings, hooks, context, plan, references), CLAUDE.md 신규(DevTools Manifest V3 컨벤션 + Workflow Policies + Agent Directives 1-16 + Browser Extension Specific), .gitignore 보강. npm run build 통과" },
+        "cir-pentest-ai-scanner": { "status": "completed", "description": "feature/phase-8-claude-and-compose — .claude/ 보강(settings/hooks/plan/references + context.json deployment 섹션), CLAUDE.md 확장(API 엔드포인트 보존+Port&EnvVar Policy+Agent Directives 1-16+Scanner-Specific), 자체 docker-compose.yml(profile:scanner, environment.PORT=${SCANNER_PORT:-3001} ← src/index.mjs가 process.env.PORT 읽음), .env.example, .gitignore 보강. node --check + docker compose config 통과" },
+        "stable-worktrees": { "status": "completed", "description": "cir-pentest-ai-be-stable + cir-pentest-ai-dashboard-stable worktree 생성 (main 체크아웃). BE-stable은 추후 :8087 포트로 기동(Caddy 팀 트래픽 프록시 대상)" }
       }
     }
   }

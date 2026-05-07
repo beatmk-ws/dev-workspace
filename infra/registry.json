@@ -150,6 +150,10 @@
       "cir-forensic.internal":    { "target": "Caddy :8443 HTTPS 정적 빌드", "purpose": "clipboard API 등 secure context" },
       "forensic.internal":        { "target": "Caddy :80 → host 5178", "purpose": "dashboard dev server" },
       "forensic-api.internal":    { "target": "Caddy :80 → host 8083", "purpose": "cir-forensic-ai-be" },
+      "cir-pentest.internal":     { "target": "Caddy :8443 HTTPS 정적 빌드 (SNI로 forensic과 포트 공유)", "purpose": "clipboard API 등 secure context" },
+      "pentest.internal":         { "target": "Caddy :80 → host 5179", "purpose": "dashboard dev server" },
+      "pentest-api.internal":     { "target": "Caddy :80 → host 8084", "purpose": "cir-pentest-ai-be (dev)" },
+      "pentest-scanner.internal": { "target": "Caddy :80 → host 3001", "purpose": "sentinel-scanner" },
       "gitlab.internal":          { "target": "현재 미라우팅 (GitLab은 192.168.20.11:8929 직접)", "purpose": "예약" },
       "keycloak.internal":        { "target": "Caddy :80 → host 8180", "purpose": "Keycloak" },
       "grafana.internal":         { "target": "Caddy :80 → host 3000", "purpose": "Grafana" }
@@ -198,9 +202,17 @@
         }
       },
       "cir-pentest-ai": {
-        "dashboard": { "domain": "pentest.localhost",          "port": 5179 },
-        "be":        { "domain": "pentest-api.localhost",       "port": 8084 },
-        "scanner":   { "domain": "pentest-scanner.localhost",   "port": 3001 }
+        "dashboard":      { "domain": "pentest.localhost",          "port": 5179 },
+        "be":             { "domain": "pentest-api.localhost",       "port": 8084 },
+        "beStable":       { "port": 8087, "purpose": "팀 정적 빌드 트래픽 — worktree 격리 (be-stable 인스턴스)" },
+        "scanner":        { "domain": "pentest-scanner.localhost",   "port": 3001, "container": "sentinel-scanner", "alwaysOn": true },
+        "dashboardStatic": {
+          "domain":      "cir-pentest.localhost",
+          "lanPort":     8889,
+          "servedBy":    "Caddy file_server",
+          "distPath":    "${PENTEST_DASHBOARD_DIST}",
+          "description": "정적 빌드. 사용자는 http://cir-pentest.localhost/, LAN 팀원은 http://<HOST_IP>:8889/. HTTPS는 https://cir-pentest.internal:8443/"
+        }
       },
       "task-management": {
         "dashboard": { "domain": "taskman.localhost",       "port": 5177 },

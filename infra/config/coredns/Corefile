@@ -15,6 +15,10 @@
         192.168.20.11 cir-forensic.internal
         192.168.20.11 forensic.internal
         192.168.20.11 forensic-api.internal
+        192.168.20.11 cir-pentest.internal
+        192.168.20.11 pentest.internal
+        192.168.20.11 pentest-api.internal
+        192.168.20.11 pentest-scanner.internal
         192.168.20.11 gitlab.internal
         192.168.20.11 keycloak.internal
         192.168.20.11 grafana.internal

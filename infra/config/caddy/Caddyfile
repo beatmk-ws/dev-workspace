@@ -135,6 +135,48 @@ http://pentest-scanner.localhost {
 	reverse_proxy host.docker.internal:3001
 }
 
+# 정적 빌드 배포 — 사용자 로컬 접근
+# /api/* → BE-stable 프록시 (worktree 기반 격리, 8087)
+# v0.8 worktree deploy: dev BE(:8084)는 HMR/개인 개발용, 팀 트래픽은 stable BE(:8087)로 분리
+http://cir-pentest.localhost {
+	handle /api/* {
+		reverse_proxy host.docker.internal:8087
+	}
+	handle {
+		root * /srv/cir-pentest-dashboard
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# 정적 빌드 배포 — LAN 팀원 HTTP (예: http://192.168.20.11:8889/)
+:8889 {
+	handle /api/* {
+		reverse_proxy host.docker.internal:8087
+	}
+	handle {
+		root * /srv/cir-pentest-dashboard
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# 정적 빌드 배포 — LAN 팀원 HTTPS (clipboard API 등 secure context 요구)
+# tls internal: Caddy 내장 CA로 self-signed cert 자동 발급/갱신
+# DNS: CoreDNS가 cir-pentest.internal → 192.168.20.11로 해석
+# 팀원은 cir-forensic과 동일하게 (1) DNS 192.168.20.11 (2) Caddy root CA 설치 — 1회
+https://cir-pentest.internal:8443 {
+	tls internal
+	handle /api/* {
+		reverse_proxy host.docker.internal:8087
+	}
+	handle {
+		root * /srv/cir-pentest-dashboard
+		try_files {path} /index.html
+		file_server
+	}
+}
+
 # ── personal-knowledge-hub ─────────────────────────
 
 http://knowledge.localhost {

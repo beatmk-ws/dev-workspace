@@ -38,9 +38,11 @@ services:
       - "80:80"
       - "8443:8443"  # LAN 팀원 HTTPS (clipboard API secure context용, Caddy tls internal)
       - "8888:8888"  # cir-forensic 정적 빌드 HTTP (캐시/호환용)
+      - "8889:8889"  # cir-pentest  정적 빌드 HTTP (캐시/호환용)
     volumes:
       - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${FORENSIC_DASHBOARD_DIST:-../../cir-forensic-ai-dashboard/dist}:/srv/cir-forensic-dashboard:ro
+      - ${PENTEST_DASHBOARD_DIST:-../../cir-pentest-ai-dashboard/dist}:/srv/cir-pentest-dashboard:ro
       - caddy-data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -1,6 +1,6 @@
 {
-  "version": "0.6.0",
-  "lastUpdated": "2026-04-23",
+  "version": "0.7.0",
+  "lastUpdated": "2026-04-24",
   "phases": {
     "phase-1-templates": {
       "status": "completed",
@@ -68,6 +68,20 @@
         "backport-local-llm": { "status": "completed", "description": "local-llm CLAUDE.md 백포트 (feature/phase-2-parallel-agent-rules 브랜치에서 커밋)" },
         "backport-forensic-be": { "status": "completed", "description": "cir-forensic-ai-be CLAUDE.md 백포트 (feature/phase-6-viewer-graph 브랜치)" },
         "backport-forensic-dashboard": { "status": "completed", "description": "cir-forensic-ai-dashboard CLAUDE.md 백포트 (feature/phase-6-viewer-graph 브랜치)" }
+      }
+    },
+    "phase-7-dns-tls": {
+      "status": "completed",
+      "description": "LAN 팀원용 도메인 + HTTPS 환경 구축 (CoreDNS + Caddy tls internal) + same-origin /api/* + /ws-workspace 프록시 + BE 포트 분리 + Framework Grain 룰",
+      "releaseTag": "v0.7.0",
+      "tasks": {
+        "coredns-deploy": { "status": "completed", "description": "CoreDNS 컨테이너 (profile: dns/proxy/all, port 53 UDP+TCP) + Corefile로 *.internal 도메인 192.168.20.11 매핑 + 외부는 1.1.1.1/8.8.8.8 forward" },
+        "caddy-tls-internal": { "status": "completed", "description": "https://cir-forensic.internal:8443 with tls internal — Caddy 내장 CA(90일 자동 갱신), root CA 사용자/팀원 PC에 1회 설치" },
+        "caddy-same-origin-proxy": { "status": "completed", "description": "/api/* + /ws-workspace 핸들러로 BE 프록시. Mixed Content + CORS 차단 해소. WebSocket Upgrade 자동 전달" },
+        "be-port-split": { "status": "completed", "description": "팀 정적 빌드 트래픽은 stable BE(:8086), 본인 dev/HMR은 :8083으로 분리. Worktree 기반 격리" },
+        "windows-firewall": { "status": "completed", "description": "방화벽 규칙: 53 TCP/UDP, 8443 TCP (Private/Domain profile only). 네트워크 프로파일 Public→Private 변경" },
+        "team-setup-doc": { "status": "completed", "description": "infra/docs/TEAM-SETUP.md — DNS 추가 + Caddy CA 설치 OS별(Win/Mac/Linux) 가이드" },
+        "framework-grain-rule": { "status": "completed", "description": "agent-directives.md rule 16 추가 — 프레임워크 통합 시 reference impl 우선, sunk-cost patching 함정 경계 (BlockSuite 통합 사례 기반)" }
       }
     }
   }

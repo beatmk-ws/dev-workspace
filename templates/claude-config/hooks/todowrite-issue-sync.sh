@@ -2,14 +2,16 @@
 # todowrite-issue-sync.sh — PostToolUse hook for TodoWrite.
 #
 # Plan ↔ Issue 1:1 의 status sync 자동화. todo content 컨벤션:
-#   "#N 작업명"  (N = GitHub Issue 번호)
+#   "#N 작업명"  또는  "org/repo#N 작업명" (cross-repo)
 #
 # 동작:
 #   - todo (pending|completed) → in_progress: Project Status field 를 "In Progress" 로
 #   - 다른 전이는 무시 (close 는 commit `Closes #N` 가 함)
-#   - "#N" prefix 없는 todo: warning 로그 후 무시
+#   - "#N" 패턴 없는 todo: warning 로그 후 무시
 #
 # 항상 exit 0 (Claude blocking 방지).
+#
+# Dependencies: node, gh (jq 의존 X — Windows bash 환경 호환).
 #
 # State:  .claude/hooks/.todo-state.json    (last seen todos)
 # Cache:  .claude/hooks/.project-cache.json (auto-bootstrap)
@@ -26,12 +28,31 @@ LOG_FILE="$HOOK_DIR/sync.log"
 log() { echo "[$(date +%FT%T)] $*" >> "$LOG_FILE"; }
 
 # Read payload
-PAYLOAD=$(cat)
-TOOL_NAME=$(echo "$PAYLOAD" | jq -r '.tool_name // empty' 2>/dev/null || echo "")
+PAYLOAD=$(cat 2>/dev/null || true)
+[[ -z "$PAYLOAD" ]] && exit 0
+
+# tool_name + todos extract via node (jq 불요)
+TOOL_NAME=$(node -e '
+let raw="";process.stdin.on("data",d=>raw+=d);process.stdin.on("end",()=>{
+  try{ const j=JSON.parse(raw); process.stdout.write(j.tool_name||""); }catch(e){}
+});' <<< "$PAYLOAD")
 [[ "$TOOL_NAME" != "TodoWrite" ]] && exit 0
 
-NEW_TODOS=$(echo "$PAYLOAD" | jq -c '.tool_input.todos // []' 2>/dev/null)
-[[ -z "$NEW_TODOS" || "$NEW_TODOS" == "null" ]] && exit 0
+# todos 를 줄 단위로 emit — 각 줄: "<status>\t<content>"
+TODO_LINES=$(node -e '
+let raw="";process.stdin.on("data",d=>raw+=d);process.stdin.on("end",()=>{
+  try{
+    const j=JSON.parse(raw);
+    const todos=(j.tool_input&&j.tool_input.todos)||[];
+    for(const t of todos){
+      const s=(t&&t.status)||"";
+      const c=(t&&t.content)||"";
+      if(s&&c) process.stdout.write(s+"\t"+c.replace(/\r?\n/g," ")+"\n");
+    }
+  }catch(e){}
+});' <<< "$PAYLOAD")
+
+[[ -z "$TODO_LINES" ]] && exit 0
 
 # Bootstrap cache if missing
 if [[ ! -f "$CACHE_FILE" ]]; then
@@ -39,75 +60,100 @@ if [[ ! -f "$CACHE_FILE" ]]; then
   bash "$HOOK_DIR/bootstrap-project-cache.sh" 2>>"$LOG_FILE" || true
 fi
 
-# Even after bootstrap, if cache still missing or incomplete → save state and exit silently
 if [[ ! -f "$CACHE_FILE" ]]; then
   log "Cache absent — todo sync skipped"
-  echo "$NEW_TODOS" > "$STATE_FILE"
   exit 0
 fi
 
-OWNER=$(jq -r '.owner // empty' "$CACHE_FILE")
-PROJECT_NUM=$(jq -r '.project_number // empty' "$CACHE_FILE")
-PROJECT_ID=$(jq -r '.project_id // empty' "$CACHE_FILE")
-STATUS_FIELD_ID=$(jq -r '.status_field_id // empty' "$CACHE_FILE")
-IN_PROGRESS_OPT=$(jq -r '.status_options.in_progress // empty' "$CACHE_FILE")
+# Cache 파싱 — grep 으로 (jq 불요).
+extract_val() {
+  local key="$1"
+  grep -oE "\"$key\":[[:space:]]*\"[^\"]+\"" "$CACHE_FILE" | head -1 | sed -E 's/.*"([^"]+)"$/\1/'
+}
+extract_num() {
+  local key="$1"
+  grep -oE "\"$key\":[[:space:]]*[0-9]+" "$CACHE_FILE" | head -1 | grep -oE '[0-9]+'
+}
+extract_in_progress_opt() {
+  # nested: .status_options.in_progress
+  grep -A 5 '"status_options"' "$CACHE_FILE" | grep -oE '"in_progress":[[:space:]]*"[^"]+"' | head -1 | sed -E 's/.*"([^"]+)"$/\1/'
+}
+
+OWNER=$(extract_val "owner")
+PROJECT_NUM=$(extract_num "project_number")
+PROJECT_ID=$(extract_val "project_id")
+STATUS_FIELD_ID=$(extract_val "status_field_id")
+IN_PROGRESS_OPT=$(extract_in_progress_opt)
 
 if [[ -z "$PROJECT_ID" || -z "$STATUS_FIELD_ID" || -z "$IN_PROGRESS_OPT" ]]; then
-  log "Cache incomplete — clear for re-bootstrap"
+  log "Cache incomplete (owner=$OWNER pid=$PROJECT_ID fid=$STATUS_FIELD_ID opt=$IN_PROGRESS_OPT)"
   rm -f "$CACHE_FILE"
-  echo "$NEW_TODOS" > "$STATE_FILE"
   exit 0
 fi
 
-# Previous state
-OLD_TODOS="[]"
-[[ -f "$STATE_FILE" ]] && OLD_TODOS=$(cat "$STATE_FILE" 2>/dev/null || echo "[]")
+# Default repo 이름 (cross-repo prefix 없는 todo 용)
+DEFAULT_REPO=$(cd "${CLAUDE_PROJECT_DIR:-$(pwd)}" 2>/dev/null && \
+  git config --get remote.origin.url 2>/dev/null | \
+  sed -E 's|^.*[:/][^/]+/([^/.]+)(\.git)?$|\1|')
+
+# Previous state — content 별 마지막 status 매핑 (간단 grep 기반).
+declare -A OLD_STATUS_MAP
+if [[ -f "$STATE_FILE" ]]; then
+  while IFS=$'\t' read -r s c; do
+    [[ -z "$s" || -z "$c" ]] && continue
+    OLD_STATUS_MAP["$c"]="$s"
+  done < "$STATE_FILE"
+fi
 
 # Process transitions
-while IFS= read -r todo; do
-  [[ -z "$todo" ]] && continue
+while IFS=$'\t' read -r STATUS CONTENT; do
+  [[ -z "$STATUS" || -z "$CONTENT" ]] && continue
 
-  CONTENT=$(echo "$todo" | jq -r '.content // ""' 2>/dev/null)
-  STATUS=$(echo "$todo" | jq -r '.status // ""' 2>/dev/null)
-
-  # content 매칭 — 임시 strategy (개선 여지: id 필드 사용 가능 시 활용)
-  OLD_STATUS=$(echo "$OLD_TODOS" | jq -r --arg c "$CONTENT" '[.[] | select(.content == $c) | .status][0] // ""' 2>/dev/null || echo "")
+  OLD_STATUS="${OLD_STATUS_MAP[$CONTENT]:-}"
 
   # in_progress 진입 transition 만 처리
   [[ "$STATUS" != "in_progress" ]] && continue
   [[ "$OLD_STATUS" == "in_progress" ]] && continue
 
-  # #N prefix parse
-  ISSUE_NUM=$(echo "$CONTENT" | grep -oE '^#[0-9]+' | tr -d '#' | head -1)
-  if [[ -z "$ISSUE_NUM" ]]; then
-    log "WARN: no #N prefix → $CONTENT"
+  # #N parse (anchor 없음, cross-repo prefix 허용).
+  REF=$(echo "$CONTENT" | grep -oE '([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?#[0-9]+' | head -1)
+  if [[ -z "$REF" ]]; then
+    log "WARN: no #N pattern → $CONTENT"
     continue
   fi
+  ISSUE_NUM=$(echo "$REF" | grep -oE '[0-9]+$' | head -1)
+  if [[ "$REF" =~ ^([a-zA-Z0-9_.-]+/([a-zA-Z0-9_.-]+))#[0-9]+$ ]]; then
+    ISSUE_REPO="${BASH_REMATCH[2]}"
+  else
+    ISSUE_REPO="$DEFAULT_REPO"
+  fi
 
-  # Project item ID lookup (issue → project item)
-  # Note: user vs organization owner — adjust query based on project owner type if needed
-  ITEM_ID=$(gh api graphql -f query='
-    query($owner: String!, $number: Int!) {
-      user(login: $owner) {
-        projectV2(number: $number) {
-          items(first: 200) {
-            nodes {
-              id
-              content { ... on Issue { number } }
+  # Project item ID lookup — gh --jq 로 서버측 파싱 (local jq 불요).
+  ITEM_ID=$(gh api graphql \
+    -f owner="$OWNER" -F number="$PROJECT_NUM" \
+    -f query='
+      query($owner: String!, $number: Int!) {
+        user(login: $owner) {
+          projectV2(number: $number) {
+            items(first: 100) {
+              nodes {
+                id
+                content { ... on Issue { number repository { name } } }
+              }
             }
           }
         }
-      }
-    }' -f owner="$OWNER" -F number="$PROJECT_NUM" 2>>"$LOG_FILE" | \
-    jq -r --argjson n "$ISSUE_NUM" '.data.user.projectV2.items.nodes[]? | select(.content.number == $n) | .id' 2>/dev/null | head -1)
+      }' \
+    --jq '.data.user.projectV2.items.nodes[]? | select(.content.number == ('"$ISSUE_NUM"') and (.content.repository.name == "'"$ISSUE_REPO"'" or "'"$ISSUE_REPO"'" == "")) | .id' \
+    2>>"$LOG_FILE" | head -1)
 
   if [[ -z "$ITEM_ID" ]]; then
-    log "WARN: issue #$ISSUE_NUM not in project board (recently created? multi-repo not added?)"
+    log "WARN: $ISSUE_REPO#$ISSUE_NUM not in project board (skip)"
     continue
   fi
 
   # Set Status = In Progress
-  gh api graphql -f query='
+  if gh api graphql -f query='
     mutation($project: ID!, $item: ID!, $field: ID!, $value: String!) {
       updateProjectV2ItemFieldValue(input: {
         projectId: $project
@@ -115,12 +161,18 @@ while IFS= read -r todo; do
         fieldId: $field
         value: { singleSelectOptionId: $value }
       }) { projectV2Item { id } }
-    }' -f project="$PROJECT_ID" -f item="$ITEM_ID" -f field="$STATUS_FIELD_ID" -f value="$IN_PROGRESS_OPT" >>"$LOG_FILE" 2>&1 \
-    && log "✓ Issue #$ISSUE_NUM → In Progress" \
-    || log "✗ Issue #$ISSUE_NUM update failed"
-done < <(echo "$NEW_TODOS" | jq -c '.[]?' 2>/dev/null)
+    }' -f project="$PROJECT_ID" -f item="$ITEM_ID" -f field="$STATUS_FIELD_ID" -f value="$IN_PROGRESS_OPT" >>"$LOG_FILE" 2>&1; then
+    log "✓ $ISSUE_REPO#$ISSUE_NUM → In Progress"
+  else
+    log "✗ $ISSUE_REPO#$ISSUE_NUM update failed"
+  fi
+done <<< "$TODO_LINES"
 
-# Persist new state
-echo "$NEW_TODOS" > "$STATE_FILE"
+# Persist new state (TSV format)
+: > "$STATE_FILE"
+while IFS=$'\t' read -r STATUS CONTENT; do
+  [[ -z "$STATUS" || -z "$CONTENT" ]] && continue
+  printf "%s\t%s\n" "$STATUS" "$CONTENT" >> "$STATE_FILE"
+done <<< "$TODO_LINES"
 
 exit 0

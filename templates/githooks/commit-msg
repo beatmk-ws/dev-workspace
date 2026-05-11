@@ -19,11 +19,8 @@ if echo "$commit_msg" | grep -qE "^(Merge|Revert|fixup!|squash!)"; then
 fi
 
 # Refs/Closes/Fixes/Resolves #N 패턴 검증 (cross-repo `org/repo#N` 도 OK)
-if echo "$commit_msg" | grep -qiE "(Refs|Closes|Fixes|Resolves)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?[ ]*#[0-9]+"; then
-  exit 0
-fi
-
-cat <<'EOF' >&2
+if ! echo "$commit_msg" | grep -qiE "(Refs|Closes|Fixes|Resolves)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?[ ]*#[0-9]+"; then
+  cat <<'EOF' >&2
 
 ❌ Commit message 가 GitHub Issue 를 참조해야 합니다.
 
@@ -39,4 +36,55 @@ cat <<'EOF' >&2
 
    Bypass (rare, 권장 X): --no-verify
 EOF
-exit 1
+  exit 1
+fi
+
+# v0.5.5 #43 Layer 3 — 패턴뿐 아니라 실제 issue 존재도 검증.
+# 현재 repo (origin url 에서 추출) 기준으로 #N 검증, cross-repo `org/repo#N` 도 호환.
+# gh CLI 가 없거나 네트워크 실패 시 silent pass (commit 자체 차단은 패턴 검증으로 충분).
+if ! command -v gh >/dev/null 2>&1; then
+  exit 0
+fi
+
+DEFAULT_REPO=$(git config --get remote.origin.url 2>/dev/null \
+  | sed -E 's|^.*[:/]([^/]+/[^/.]+)(\.git)?$|\1|' || true)
+
+# 추출: keyword + (optional org/repo) + 한 개 이상의 #N
+# 그 안의 개별 ref (#N 또는 ORG/REPO#N) 만 추려서 검증
+ISSUE_REFS=$(echo "$commit_msg" \
+  | grep -ioE "(Refs|Closes|Fixes|Resolves)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?(\s*#[0-9]+)+" \
+  | grep -oE "([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?#[0-9]+" \
+  | sort -u)
+
+INVALID_REFS=""
+while IFS= read -r ref; do
+  [[ -z "$ref" ]] && continue
+  if [[ "$ref" =~ ^([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)#([0-9]+)$ ]]; then
+    repo="${BASH_REMATCH[1]}"
+    num="${BASH_REMATCH[2]}"
+  elif [[ "$ref" =~ ^#([0-9]+)$ ]]; then
+    repo="$DEFAULT_REPO"
+    num="${BASH_REMATCH[1]}"
+  else
+    continue
+  fi
+  [[ -z "$repo" ]] && continue
+  # gh api 로 존재 확인. 200 OK = 존재. 404 / 오류 = 없음.
+  if ! gh api "repos/$repo/issues/$num" --jq '.number' >/dev/null 2>&1; then
+    INVALID_REFS+=" $repo#$num"
+  fi
+done <<< "$ISSUE_REFS"
+
+if [[ -n "$INVALID_REFS" ]]; then
+  cat >&2 <<EOF
+
+❌ Commit message 에서 참조한 issue 가 존재하지 않습니다:$INVALID_REFS
+
+   - issue 번호 오타? commit message 정정.
+   - 아직 안 만들었으면: /issue <description>  (또는 gh issue create)
+   - 일시적 네트워크 / 권한 문제일 수도 — 그 경우 --no-verify 로 우회 (권장 X).
+EOF
+  exit 1
+fi
+
+exit 0

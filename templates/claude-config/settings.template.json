@@ -17,11 +17,35 @@
             "timeout": 10
           },
           {
-            "$comment": "Issue-driven workflow — Claude side validation. commit-msg hook 보다 빠른 피드백 (Bash tool 실행 자체 차단). bypass: --no-verify",
+            "$comment": "Issue-driven workflow — Claude side commit msg validation. commit-msg hook 보다 빠른 피드백 (Bash tool 실행 자체 차단). bypass: --no-verify",
             "type": "command",
             "if": "Bash(git commit*)",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "$comment": "v0.5.5 #43 Layer 1 — TodoWrite proactive validation. 각 todo content 가 '#N <task>' 형식이고 실제 issue 존재해야 통과. 우회: settings 에서 hook 비활성화 (권장 X).",
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-validate.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "$comment": "TodoWrite in_progress 전이 시 그 issue 의 Project Status 도 같이 In Progress 로 sync.",
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
+            "timeout": 30
           }
         ]
       }

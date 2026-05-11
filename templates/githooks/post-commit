@@ -123,14 +123,53 @@ flip_one() {
     }' --jq ".data.node.items.nodes[] | select(.content.url == \"$issue_url\") | \"\\(.id)|\\(.fieldValueByName.name // \"\")\"" 2>/dev/null \
     | head -1)
 
-  if [[ -z "$item_data" ]]; then
-    log "    item not found in project — issue may not be added (skip)"
-    return
-  fi
-
   local id current_status
-  id="${item_data%%|*}"
-  current_status="${item_data#*|}"
+
+  if [[ -z "$item_data" ]]; then
+    # v0.5.5 #43 — fallback: project item 부재 시 addProjectV2ItemById 로 추가 + Status=Todo.
+    # 이후 기존 In Progress 전이 로직이 작동. raw `gh issue create` / GitHub UI 우회 케이스 catch.
+    log "    item not found in project — auto-adding (fallback)"
+
+    # 1) issue 의 GraphQL node_id 조회
+    local issue_node_id
+    issue_node_id=$(gh api "repos/$repo/issues/$issue_num" --jq '.node_id' 2>/dev/null || true)
+    if [[ -z "$issue_node_id" || "$issue_node_id" == "null" ]]; then
+      log "    ❌ issue node_id 조회 실패 — skip"
+      return
+    fi
+
+    # 2) addProjectV2ItemById 로 Project 에 추가
+    local new_item_id
+    new_item_id=$(gh api graphql -F project_id="$PROJECT_ID" -F content_id="$issue_node_id" -f query='
+      mutation($project_id: ID!, $content_id: ID!) {
+        addProjectV2ItemById(input: {projectId: $project_id, contentId: $content_id}) {
+          item { id }
+        }
+      }' --jq '.data.addProjectV2ItemById.item.id' 2>/dev/null | head -1)
+
+    if [[ -z "$new_item_id" || "$new_item_id" == "null" ]]; then
+      log "    ❌ addProjectV2ItemById 실패 — skip"
+      return
+    fi
+
+    log "    ✅ auto-added itemId=$new_item_id"
+
+    # 3) Status=Todo 초기값 set — 이후 In Progress 전이 로직이 작동하도록 (idempotent base).
+    if [[ -n "$TODO_OPT" ]]; then
+      gh api graphql -f query='
+        mutation($project: ID!, $item: ID!, $field: ID!, $value: String!) {
+          updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $value}}) { projectV2Item { id } }
+        }' -F project="$PROJECT_ID" -F item="$new_item_id" -F field="$STATUS_FIELD_ID" -F value="$TODO_OPT" \
+        --jq '.data.updateProjectV2ItemFieldValue.projectV2Item.id' > /dev/null 2>&1 && \
+        log "    ✅ Status=Todo 초기화" || log "    ⚠ Status=Todo 설정 실패 (fallback 계속)"
+    fi
+
+    id="$new_item_id"
+    current_status="Todo"
+  else
+    id="${item_data%%|*}"
+    current_status="${item_data#*|}"
+  fi
 
   if [[ -z "$id" ]]; then
     log "    item id parse failed"

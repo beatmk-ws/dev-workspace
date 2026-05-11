@@ -276,6 +276,11 @@ echo "✅ Working tree 가 $BRANCH_NAME 로 전환됨"
 
 ## Phase 6 — (옵션) 초기 issue seed
 
+> **⚠ 강제 룰 (v0.5.5 #43)**: initial issue seed 는 **반드시 `Skill('issue', ...)` 를 통해 생성**. raw `gh issue create` 직접 호출 금지. 이유:
+> - `/issue` skill 이 Project add + Status=Todo + Series/Priority/Validation field 일괄 처리 (manifest-style)
+> - raw gh 사용 시 Project board 누락 → post-commit hook 의 In Progress 전이가 silent fail
+> - 검증 layer: `.claude/hooks/todowrite-issue-validate.sh` 가 todo 의 `#N` 존재를 PreToolUse 에서 강제 — issue 가 Project 에 없으면 다음 단계 진행 불가
+
 `AskUserQuestion`:
 ```
 Question header: "초기 issue seed?"
@@ -292,7 +297,8 @@ Options:
 yes 면 개수만큼 반복:
 ```
 Question: "Issue $i/$N 의 description (자연어):"
-→ 받은 description 으로 /issue skill 의 Phase 3+4+5+6 호출 (milestone 은 $NAME 으로 fix)
+→ Skill tool 로 `/issue` 호출 (skill name='issue', args="<description> --milestone=$NAME"). raw `gh issue create` 금지.
+→ skill 의 Phase 3+4+5+6 가 Project add + field 세팅까지 일괄 처리.
 ```
 
 ---

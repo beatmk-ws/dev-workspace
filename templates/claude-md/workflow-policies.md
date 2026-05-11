@@ -177,17 +177,29 @@ infra: 인프라/Docker/CI 변경
 
 ### 강제 Layer (망각 방지)
 
-| Layer | 강제력 | 도입 단계 | 동작 |
-|---|---|---|---|
-| memory + CLAUDE.md | advisory (Claude 망각 가능) | minimal | 컨벤션 문서화. 기억 의존 |
-| `.github/` PR/Issue template | UI prompt | minimal | 사용자가 issue/PR 작성 시 자동 prompt |
-| `.githooks/commit-msg` | **local 100%** | standard | `Refs/Closes/Fixes/Resolves #N` 검증. 누락 시 reject. cross-repo `org/repo#N` 인식. bypass: `--no-verify` |
-| `.githooks/post-commit` | **local 100%** | standard | commit message 의 `#N` 추출 → 그 issue Project Status `Todo` → `In Progress` 자동 (idempotent — 이미 In Progress / Done 이면 skip). cross-repo refs 처리 |
-| `.claude/hooks/check-commit-issue.sh` (PreToolUse) | **Claude 100%** | paranoid | Claude 가 `git commit` 호출 직전 검증. commit-msg 보다 빠른 피드백 |
-| GitHub Action `pr-issue-check` | **PR merge gate 100%** | strict | PR body/title 에 issue ref 없으면 fail |
-| GitHub branch protection (main) | main push gate 100% | strict (사용자 UI manual) | private repo 는 GitHub Pro 필요. 대체: 컨벤션 + PR Action |
+**Proactive (작업 시작 시점)** + **Reactive (commit/merge 시점)** 다층 harness. v0.5.5 #43 에서 proactive layer 추가됨.
 
-**Active enforcement = standard + paranoid + strict** (template 기본 적용). 새 프로젝트 `/setup` 시 위 4 layer 일괄 도입.
+| Layer | 시점 | 강제력 | 동작 |
+|---|---|---|---|
+| memory + CLAUDE.md | 사용 가이드 | advisory (Claude 망각 가능) | 컨벤션 문서화. 기억 의존 |
+| `.github/` PR/Issue template | issue/PR 작성 | UI prompt | 사용자가 issue/PR 작성 시 자동 prompt |
+| **`.claude/hooks/todowrite-issue-validate.sh` (PreToolUse)** | **TodoWrite 직전** | **Claude 100%** | todo content 가 `#N` 패턴 + 실제 issue 존재 검증. 없으면 block + `/issue` 가이드. 작업 시작 자체를 막음 (proactive) |
+| `.claude/hooks/check-commit-issue.sh` (PreToolUse) | git commit 직전 | **Claude 100%** | Claude 가 `git commit` 호출 직전 검증. commit-msg 보다 빠른 피드백 |
+| `.githooks/commit-msg` | commit 시점 | **local 100%** | 1) `Refs/Closes/Fixes/Resolves #N` 패턴 검증 누락 시 reject. 2) **v0.5.5 #43**: 실제 issue 존재 (`gh issue view N`) 검증. cross-repo `org/repo#N` 인식. bypass: `--no-verify` |
+| `.githooks/post-commit` | commit 직후 | **local 100%** | commit message 의 `#N` 추출 → 그 issue Project Status `Todo` → `In Progress` 자동. **v0.5.5 #43**: Project item 부재 시 `addProjectV2ItemById` 로 자동 추가 + Status=Todo 초기화 (safety net) |
+| `/issue` skill | 사용자 의도 | Claude orchestration | issue 생성 + Project add + Series/Priority/Validation field 일괄. `/milestone` Phase 6 도 이걸 강제 호출 (raw `gh issue create` 금지) |
+| `/milestone` skill | 새 작업 단위 | Claude orchestration | milestone + branch + plan.json + initial issue seed (via `/issue`) |
+| `/release` skill | 릴리즈 | Claude orchestration | milestone close 검증 → PR → tag → container retag |
+| GitHub Action `pr-issue-check` | PR open/edit | **PR merge gate 100%** | PR body/title 에 issue ref 없으면 fail |
+| GitHub Project workflow "Item closed" | issue close | **Project 100%** | 자동 Status=Done (already enabled per project) |
+| GitHub branch protection (main) | main push | strict (사용자 UI manual) | private repo 는 GitHub Pro 필요. 대체: 컨벤션 + PR Action |
+
+**Active enforcement** = TodoWrite validate (Layer 1, proactive) + commit-msg verify (Layer 3) + post-commit auto-add fallback (Layer 4) + 기타 reactive layer. 새 프로젝트 `/setup` 시 일괄 도입.
+
+**원칙**:
+- Proactive (todo 작성 시점) 이 정도가 가장 효과적 — 작업 시작 자체를 막아 issue-driven 강제.
+- Reactive (commit/merge 시점) 는 안전망 — proactive 우회 케이스 catch.
+- 모든 layer 가 idempotent — 이미 처리된 항목 다시 안 건드림.
 
 **중요 컨벤션 — `Closes #N` multi-issue**:
 - `Closes #16 #17 #19` 한 줄에 여러 #N 은 GitHub auto-close 가 첫 1-2개만 처리.

@@ -27,7 +27,7 @@ if echo "$COMMAND" | grep -qE '(^|\s|&&|;)\s*git\s+(commit|push)'; then
         hookSpecificOutput: {
           hookEventName: "PreToolUse",
           permissionDecision: "deny",
-          permissionDecisionReason: ("ERROR: Direct commits/pushes to " + $branch + " are forbidden.\nCreate a feature branch first: git checkout -b feature/{phase}-{description}\nThen commit and push on the feature branch.")
+          permissionDecisionReason: ("ERROR: Direct commits/pushes to " + $branch + " are forbidden.\nCreate a feature branch first: git checkout -b vX.Y.Z-<feature-slug>\nExample: git checkout -b v0.7.0-daemon\nThen commit/push on the feature branch. PR to main when ready.")
         }
       }'
     exit 0

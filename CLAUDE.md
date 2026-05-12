@@ -73,7 +73,7 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 > **main 브랜치는 릴리즈 전용. 직접 커밋 절대 금지.**
 
 - **main**: 사용자가 릴리즈 시점을 결정하면 그때만 `--no-ff` 머지
-- **feature/{phase}-{description}**: 모든 개발은 feature 브랜치에서 수행
+- **vX.Y.Z-<feature-slug>**: 모든 개발은 feature 브랜치에서 수행
 
 ### 커밋 정책
 
@@ -218,7 +218,7 @@ cd dev-workspace/infra && bash scripts/setup-hosts.sh
 
 ### Parallel Agent Execution (Git Worktree)
 
-11. **PHASE BRANCH = ORCHESTRATOR HOME**: 모든 `plan.json` phase는 `feature/phase-{N}-{desc}` 브랜치를 생성. 메인 에이전트는 항상 이 phase 브랜치에서 작업. 릴리즈(사용자 트리거)시 phase 브랜치를 `--no-ff` + `vX.Y.Z` 태그로 main에 머지. Phase 작업을 main에 직접 커밋 금지.
+11. **PHASE BRANCH = ORCHESTRATOR HOME**: 모든 `plan.json` phase는 `vX.Y.Z-<feature-slug>` 브랜치를 생성. 메인 에이전트는 항상 이 phase 브랜치에서 작업. 릴리즈(사용자 트리거)시 phase 브랜치를 `--no-ff` + `vX.Y.Z` 태그로 main에 머지. Phase 작업을 main에 직접 커밋 금지.
 
 12. **병렬 서브에이전트 소환 시점**: 단일 phase에서 독립적인 하위 작업(파일 세트가 겹치지 않음)이 여러 개일 때, Agent 도구를 `isolation: "worktree"` 로 병렬 spawn. 각 서브에이전트는 임시 git worktree를 할당받아 working tree 충돌 없이 동시 편집. **필수 조건**: 총 파일 수 >5 AND 작업이 서로 독립적. 서브에이전트 호출은 **한 메시지에 여러 Agent 툴 콜**로 묶어야 진짜 병렬 실행.
 
@@ -249,7 +249,7 @@ cd dev-workspace/infra && bash scripts/setup-hosts.sh
 ```
 main (릴리즈 전용, hook 보호)
   │
-  └─ feature/phase-{N}-{desc}         ← 메인 에이전트의 home, long-lived
+  └─ vX.Y.Z-<feature-slug>         ← 메인 에이전트의 home, long-lived
         │
         ├─ worktree: subtask-1-branch  ← 병렬 서브에이전트 A
         ├─ worktree: subtask-2-branch  ← 병렬 서브에이전트 B

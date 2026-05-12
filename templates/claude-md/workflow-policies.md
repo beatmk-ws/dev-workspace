@@ -50,26 +50,26 @@ ${END_IF_PRIMARY}
 > **각 minor 시리즈는 한 가지 정체성만 가진다.** (memory/feedback-version-series-identity.md)
 
 - **main**: 최신 시리즈의 head. 릴리즈 시점에만 머지.
-- **feature/{phase}-{description}**: 일반 개발 작업 브랜치.
-- **vX.Y.Z-hotfix**: 릴리즈된 시리즈의 회귀 fix (semantic suffix, no `feature/` prefix).
+- **vX.Y.Z-<feature-slug>**: 일반 개발 작업 브랜치.
+- **vX.Y.Z-hotfix**: 릴리즈된 시리즈의 회귀 fix (semantic suffix, no `vX.Y.Z-<feature-slug>` prefix).
 - **vX.Y.Z-stable** / **vX.Y.Z-rc1**: 부가 트랙 (semantic suffix).
 - **release-X.Y**: 시리즈 long-lived 유지보수 브랜치 (선택, multi-train 시).
 - **멀티 레포**: 모든 레포에서 동일한 브랜치 이름.
 
 ```bash
 # 새 phase 시작 시
-git checkout -b feature/phase-1-foundation
+git checkout -b vX.Y.Z-<feature-slug>phase-1-foundation
 
 # 다른 시리즈 회귀 fix (작업 중 발견 시)
 git stash
 git checkout main && git pull
-git checkout -b v0.5.3-hotfix          # semantic suffix, no feature/ prefix
+git checkout -b v0.5.3-hotfix          # semantic suffix, no vX.Y.Z-<feature-slug> prefix
 # ... fix ...
 git push -u origin v0.5.3-hotfix
 
 # 릴리즈 시 (사용자가 명시적으로 지시한 경우에만)
 git checkout main
-git merge --no-ff feature/phase-1-foundation
+git merge --no-ff vX.Y.Z-<feature-slug>phase-1-foundation
 git tag v0.1.0
 git push origin main --tags
 ```

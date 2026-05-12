@@ -1,6 +1,6 @@
 {
   "$schema": "Claude Code project context template",
-  "$usage": "초기화 시 ${} 플레이스홀더를 실제 값으로 치환하여 .claude/context.json으로 저장",
+  "$usage": "초기화 시 ${} 플레이스홀더를 실제 값으로 치환하여 context/context.json으로 저장",
 
   "project": "${REPO_NAME}",
   "version": "0.1.0",

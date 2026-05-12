@@ -18,8 +18,8 @@ Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라 + 
 
 ## Context Files
 
-- `.claude/context.json` -- 프로젝트 구조, 관련 프로젝트 목록, 인프라 서비스 정보
-- `.claude/plan.json` -- 개발 로드맵 및 진행 상황
+- `context/context.json` -- 프로젝트 구조, 관련 프로젝트 목록, 인프라 서비스 정보
+- `context/plan.json` -- 개발 로드맵 및 진행 상황
 
 **이 파일들은 항상 최신 상태를 유지해야 합니다.**
 
@@ -52,7 +52,7 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 ### 세션 시작 시 (필수 -- 작업 전에 반드시 실행)
 
 1. 이 파일 (`CLAUDE.md`)
-2. `.claude/context.json`, `.claude/plan.json`
+2. `context/context.json`, `context/plan.json`
 3. `git status`, `git log --oneline -5`로 마지막 작업 상태 확인
 4. `plan.json` 확인: 현재 진행 중인 phase와 task 파악
 5. 작업 대상에 따라:
@@ -98,8 +98,8 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 ## Task Completion (작업 완료 규칙)
 
 매 작업 완료 시 반드시:
-1. 컨텍스트 업데이트: `.claude/context.json` (구조 변경 시)
-2. 플랜 업데이트: `.claude/plan.json` (manifest only, currentSeries.next 등)
+1. 컨텍스트 업데이트: `context/context.json` (구조 변경 시)
+2. 플랜 업데이트: `context/plan.json` (manifest only, currentSeries.next 등)
 3. **GitHub Issue 갱신**: Validation Status field 갱신, 완료 시 close (commit `Closes #N` 으로 자동)
 4. 커밋 + 푸시 (`Refs #N` 진행 중 / `Closes #N` 마지막 — 무조건 issue 참조)
 5. `git status` 확인 -- unstaged/untracked 파일이 없는 상태

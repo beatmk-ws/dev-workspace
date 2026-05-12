@@ -50,4 +50,4 @@ infra/
 
 ## Status: Phase 2에서 구현 예정
 
-`dev-workspace/.claude/plan.json`의 `phase-2-shared-infra` 참조.
+`dev-workspace/context/plan.json`의 `phase-2-shared-infra` 참조.

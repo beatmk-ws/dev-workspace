@@ -18,9 +18,9 @@ type: feedback
 | 릴리즈된 phase 1줄 요약 | **memory/plan-archive-released.md** | glance 용 요약, detail 은 git tag/log |
 | 릴리즈된 phase 상세 변경 | **git tag + git log** | 진실의 원천. 메모리에 중복 X |
 | 아키텍처 결정 / 절대 규칙 | **CLAUDE.md + memory** | 영구 컨벤션 |
-| API 계약 / 공유 타입 | **`.claude/integrated-context.json`** | reference data, 매 코드 수정 시 Claude 가 읽음 |
-| 인프라 의존성 | **`.claude/integrated-context.json`** | 동일 |
-| 현재 시리즈 manifest (active branch / next release) | **`.claude/plan.json`** (~50 라인) | offline / GitHub 의존도 낮춤 / 시작 시 즉시 로드 |
+| API 계약 / 공유 타입 | **`context/integrated-context.json`** | reference data, 매 코드 수정 시 Claude 가 읽음 |
+| 인프라 의존성 | **`context/integrated-context.json`** | 동일 |
+| 현재 시리즈 manifest (active branch / next release) | **`context/plan.json`** (~50 라인) | offline / GitHub 의존도 낮춤 / 시작 시 즉시 로드 |
 
 ## plan.json 의 새 역할 — manifest only
 

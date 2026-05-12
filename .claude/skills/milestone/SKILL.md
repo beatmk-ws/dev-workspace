@@ -36,7 +36,7 @@ allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 ### 0a. plan.json + multi-repo 감지
 
 ```bash
-PLAN=$(cat .claude/plan.json 2>/dev/null)
+PLAN=$(cat context/plan.json 2>/dev/null)
 [[ -z "$PLAN" ]] && { echo "❌ plan.json 없음. /setup 먼저 실행"; exit 1; }
 
 # multi-repo 감지

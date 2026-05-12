@@ -1,6 +1,6 @@
 {
   "$schema": "Claude Code multi-repo integrated context template",
-  "$usage": "PRIMARY_REPO에서만 생성. 멀티 레포 간 API 계약, 공유 타입, 인프라 의존성 관리. .claude/integrated-context.json으로 저장",
+  "$usage": "PRIMARY_REPO에서만 생성. 멀티 레포 간 API 계약, 공유 타입, 인프라 의존성 관리. context/integrated-context.json으로 저장",
 
   "service": "${SERVICE_NAME}",
   "version": "0.1.0",

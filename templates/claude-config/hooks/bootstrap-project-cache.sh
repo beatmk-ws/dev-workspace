@@ -14,8 +14,8 @@ set -uo pipefail
 
 REPO_ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 HOOK_DIR="$REPO_ROOT/.claude/hooks"
-PLAN_FILE="$REPO_ROOT/.claude/plan.json"
-PROJECT_CFG="$REPO_ROOT/.claude/project-config.json"
+PLAN_FILE="$REPO_ROOT/context/plan.json"
+PROJECT_CFG="$REPO_ROOT/context/project-config.json"
 CACHE_FILE="$HOOK_DIR/.project-cache.json"
 
 # Find kanban URL — env var override / plan.json (dashboard) / project-config.json (BE/container).
@@ -41,8 +41,8 @@ fi
 
 if [[ -z "$KANBAN_URL" ]]; then
   echo "❌ kanban URL not found. Provide one of:" >&2
-  echo "    - .claude/plan.json (sourceOfTruth.kanban)" >&2
-  echo "    - .claude/project-config.json ({\"kanban\": \"https://github.com/users/.../projects/N\"})" >&2
+  echo "    - context/plan.json (sourceOfTruth.kanban)" >&2
+  echo "    - context/project-config.json ({\"kanban\": \"https://github.com/users/.../projects/N\"})" >&2
   echo "    - env var KANBAN_URL=..." >&2
   exit 1
 fi

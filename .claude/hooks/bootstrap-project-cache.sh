@@ -13,7 +13,7 @@
 set -uo pipefail
 
 HOOK_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}/.claude/hooks"
-PLAN_FILE="${CLAUDE_PROJECT_DIR:-$(pwd)}/.claude/plan.json"
+PLAN_FILE="${CLAUDE_PROJECT_DIR:-$(pwd)}/context/plan.json"
 CACHE_FILE="$HOOK_DIR/.project-cache.json"
 
 [[ ! -f "$PLAN_FILE" ]] && { echo "❌ plan.json not found at $PLAN_FILE" >&2; exit 1; }

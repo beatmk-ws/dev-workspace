@@ -87,8 +87,8 @@ if [[ "$CURRENT_BRANCH" != "$TAG" && "$CURRENT_BRANCH" != "main" ]]; then
   # AskUserQuestion: yes / cancel
 fi
 
-# multi-repo 감지 — .claude/plan.json 의 sourceOfTruth.tasks 에서 multi-repo URL 추출
-if [[ -f .claude/plan.json ]] && grep -q "{dashboard,be,container}" .claude/plan.json; then
+# multi-repo 감지 — context/plan.json 의 sourceOfTruth.tasks 에서 multi-repo URL 추출
+if [[ -f context/plan.json ]] && grep -q "{dashboard,be,container}" context/plan.json; then
   IS_MULTI_REPO=true
   echo "Multi-repo project detected"
 fi

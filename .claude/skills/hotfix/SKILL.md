@@ -79,7 +79,7 @@ if ! git tag -l | grep -q "^$RELEASED$"; then
 fi
 
 # multi-repo 감지
-if [[ -f .claude/plan.json ]] && grep -q "{dashboard,be,container}" .claude/plan.json; then
+if [[ -f context/plan.json ]] && grep -q "{dashboard,be,container}" context/plan.json; then
   IS_MULTI_REPO=true
   echo "Multi-repo project — 모든 repo 에 동명 hotfix 브랜치 분기"
 fi

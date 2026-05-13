@@ -29,10 +29,19 @@
       "Bash(curl -sk -o /dev/null -w \"  https://cir-pentest.internal:8443/    -> %{http_code}\\\\n\" --resolve \"cir-pentest.internal:8443:127.0.0.1\" https://cir-pentest.internal:8443/)",
       "Bash(curl -sk -o /dev/null -w \"  https://cir-forensic.internal:8443/  -> %{http_code}\\\\n\" --resolve \"cir-forensic.internal:8443:127.0.0.1\" https://cir-forensic.internal:8443/)",
       "Bash(curl -s -o /dev/null -w \"  http://pentest.localhost/             -> %{http_code}\\\\n\" http://pentest.localhost/)",
-      "Bash(curl -sI http://pentest.localhost/)"
+      "Bash(curl -sI http://pentest.localhost/)",
+      "Bash(mkdir -p \"c:/Users/erako/.claude/skills/cross-review\" && mkdir -p \"c:/Users/erako/Documents/dev/dev-workspace/templates/claude-config/skills/cross-review\" && echo \"OK\")",
+      "Edit(~/.claude/skills/cross-review/**)",
+      "Bash(cp \"c:/Users/erako/.claude/skills/cross-review/SKILL.md\" \"c:/Users/erako/Documents/dev/dev-workspace/templates/claude-config/skills/cross-review/SKILL.md\" && ls \"c:/Users/erako/Documents/dev/dev-workspace/templates/claude-config/skills/cross-review/\")",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard/.claude/hooks/check-commit-issue.sh c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/check-commit-issue.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard/.claude/hooks/todowrite-issue-sync.sh c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/todowrite-issue-sync.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard/.claude/hooks/todowrite-issue-validate.sh c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/todowrite-issue-validate.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard/.claude/hooks/bootstrap-project-cache.sh c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/bootstrap-project-cache.sh)",
+      "Bash(chmod +x c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/*.sh)"
     ],
     "additionalDirectories": [
-      "c:\\Users\\erako\\.claude\\skills"
+      "c:\\Users\\erako\\.claude\\skills",
+      "c:\\Users\\erako\\.claude\\skills\\cross-review"
     ]
   },
   "hooks": {
@@ -45,6 +54,34 @@
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",
             "if": "Bash(git *)",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
+            "if": "Bash(git commit*)",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-validate.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
+            "timeout": 30
           }
         ]
       }

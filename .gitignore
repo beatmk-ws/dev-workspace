@@ -36,3 +36,9 @@ infra/out/
 
 # OS
 Thumbs.db
+
+# Claude harness runtime state (per-developer)
+.claude/hooks/.project-cache.json
+.claude/hooks/.todo-state.json
+.claude/hooks/sync.log
+.claude/hooks/post-commit.log

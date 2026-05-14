@@ -1,5 +1,5 @@
 {
-  "$schema": "Claude Code shared project settings template (committed to git)",
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "$usage": "각 레포의 .claude/settings.json 으로 복사. hooks 경로는 프로젝트 루트 기준. permissions.allow 는 broad wildcard 위주 — 좁은 패턴 누적되면 매 param 변경마다 재승인 발생. 새 명령 승인 시 'Always allow with broader pattern' 옵션 권장. destructive op (rm -rf, force-push main/master, reset --hard) 는 deny 로 명시 차단.",
 
   "permissions": {

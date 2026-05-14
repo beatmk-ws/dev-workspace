@@ -1,5 +1,5 @@
 {
-  "$schema": "Claude Code personal local settings template (NEVER commit to git)",
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "$usage": "각 레포의 .claude/settings.local.json으로 복사. .gitignore에 반드시 포함",
 
   "permissions": {

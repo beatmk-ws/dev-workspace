@@ -22,9 +22,10 @@ allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
 
 ## Args
 
-- `$ARGUMENTS` — flags:
+- `$ARGUMENTS` — positional + flags:
+  - **positional** `<name>` — `--kind=service --workspace=<path>` 호출 시 자식 service repo 이름. 예: `/setup --kind=service --workspace=$PWD cir-cti-fe`. 그 외 (workspace 부트스트랩 / standalone service) 에서는 위치 인자 X.
   - `--kind=workspace|service` — **mode dispatch** (default: `service`). `workspace` = master orchestrator repo (Single Project A 소유 + master skills install + agents 스캐폴딩 + 빈 service registry manifest). `service` = 단일 service repo 인프라 (기존 default).
-  - `--workspace=<path>` — `--kind=service` 와 함께 쓸 때, 부모 workspace repo 의 절대 경로. service repo 가 workspace 의 Single Project A 에 join 하도록 manifest 갱신. workspace 없으면 standalone service.
+  - `--workspace=<path>` — `--kind=service` 와 함께 쓸 때, 부모 workspace repo 의 절대 경로 (보통 `$PWD` — workspace dir 에서 호출). service repo 가 workspace 의 Single Project A 에 join + workspace 의 `.context/services.json` 에 등록. workspace 없으면 standalone service.
   - `--no-hooks` — git commit-msg hook 스킵 (advisory layer 만)
   - `--no-action` — GitHub Action 스킵
   - `--no-project` — GitHub Project board 스킵 (Issues/Milestones 만). `--kind=workspace` 에서는 거의 사용 안 함 (Project A 가 핵심).
@@ -429,6 +430,85 @@ Service registry: 비어있음 (`.context/services.json:services = []`).
 ## Service Mode — default
 
 `--kind=service` (또는 flag 생략) 일 때의 phase 들. workspace 가 있으면 (`--workspace=<path>` flag) 부모 Project A 에 join, 없으면 standalone.
+
+### Workspace-aware variant (`--workspace=<path>`)
+
+자식 service repo 부트스트랩 모드. workspace mode 가 만든 인프라를 상속하고, 신규 Project 생성하는 대신 부모 Project A 에 join. workspace dir 에서 호출 권장 — 예: `cd ~/Documents/dev/cir-cti-workspace; /setup --kind=service --workspace=$PWD cir-cti-fe`.
+
+**Pre-conditions** (verify Phase 0 전):
+- `$WS_PATH` 디렉토리 존재 + git repo
+- `$WS_PATH/.context/services.json` 존재 + 안에 `projectNumber` field
+- `$WS_PATH/.context/context.json` 의 `kind == "workspace"` (안전 검사 — service repo 를 workspace 로 오인 방지)
+
+**Sibling path 결정**:
+```bash
+SIBLING_PATH="$(dirname "$WS_PATH")/$SERVICE_NAME"
+# 예: WS_PATH=/Users/x/dev/cir-cti-workspace, SERVICE_NAME=cir-cti-fe
+#  → SIBLING_PATH=/Users/x/dev/cir-cti-fe
+```
+
+**Sibling 상태 분기** (Phase 0.5):
+- `$SIBLING_PATH/.git` 존재 → 그대로 사용 (in-place install). cd 해서 진행.
+- `$SIBLING_PATH` 존재 + 비어있음 → `gh repo create $OWNER/$SERVICE_NAME --private --clone` (or `git init`)
+- `$SIBLING_PATH` 존재 + 비어있지 않음 + git X → **에러**, 사용자가 정리해야 함
+- `$SIBLING_PATH` 부재 + gh 에 repo 존재 → `gh repo clone $OWNER/$SERVICE_NAME $SIBLING_PATH`
+- `$SIBLING_PATH` 부재 + gh 에도 repo 없음 → `gh repo create $OWNER/$SERVICE_NAME --private --clone` (parent dir 로 cd 먼저)
+
+**Phase 변경 매트릭스** (standalone 대비):
+
+| Phase | Standalone | --workspace=<path> |
+|---|---|---|
+| 0 — Pre-flight | git repo / origin 확인 | + $WS_PATH validate (위 Pre-conditions). + Phase 0.5 (sibling 분기). 끝나면 `cd $SIBLING_PATH` |
+| 1 — Q&A | 6 questions Q1-Q6 | **service-only Q&A**: 이름 (positional arg 또는 ask) / role (frontend/backend/infra/cli/...) / stack 힌트 (선택). 시리즈 / milestone / 강제 layer 는 workspace 에서 상속 (`cat $WS_PATH/.context/plan.json`) |
+| 2 — Memory | 5 files 작성 | **SKIP** — 부모 workspace memory 가 source of truth. 자식 service repo 는 자체 memory 디렉토리 X |
+| 3 — CLAUDE.md | full 5 섹션 | **service-flavor (짧은 버전)**: "이 repo 는 service repo, master 는 $WS_PATH" + commit/issue 컨벤션 + "구조/마일스톤 결정은 workspace 에서". 시리즈 정체성 표는 workspace 에서 복사 |
+| 4 — .github/ templates | PR + 4 issue | 동일. **Cross-repo impact** 섹션에 workspace + sibling services 자동 채움 |
+| 5 — Labels + Milestones | 자기 repo install | 동일 — service repo 자체에도 동일 label set + 부모와 같은 milestone (cross-repo issue mirroring) |
+| 6 — Project create | 신규 Project 생성 | **SKIP**. 대신 `$WS_PATH/.context/services.json` 에서 `projectNumber` + `projectOwner` 읽어 `.claude/hooks/.project-cache.json` 채움. issue 생성 시 자동으로 그 Project 에 join. |
+| 7 — commit-msg hook | install | 동일 |
+| 8 — GitHub Action | install (strict 이상) | 동일 |
+| 9 — Branch protection | manual 가이드 | 동일 |
+| 10 — Claude hooks | install | 동일 — 단 bootstrap-project-cache.sh 가 부모 workspace 의 projectNumber/owner 사용 |
+| 11 — Kanban 마이그레이션 | optional | **SKIP** (workspace 책임) |
+| 12 — Verification | 자기 repo 요약 | + workspace `.context/services.json` 에 entry 추가 + workspace 에서 commit (아래 참조) |
+
+**Cross-repo manifest write** (Phase 12 의 핵심 — 부모 workspace 갱신):
+
+```bash
+# 부모 workspace 의 services.json 에 entry 추가, 거기서 commit
+cd "$WS_PATH"
+
+# entry 가 이미 있으면 status 만 갱신, 없으면 push
+node -e '
+  const fs = require("fs");
+  const path = ".context/services.json";
+  const m = JSON.parse(fs.readFileSync(path));
+  const name = process.env.SERVICE_NAME;
+  const existing = m.services.findIndex(s => s.name === name);
+  const entry = {
+    name,
+    gh: process.env.OWNER + "/" + name,
+    role: process.env.ROLE,
+    localPath: "../" + name,
+    status: "cloned"
+  };
+  if (existing >= 0) m.services[existing] = entry;
+  else m.services.push(entry);
+  fs.writeFileSync(path, JSON.stringify(m, null, 2) + "\n");
+' 
+
+git add .context/services.json
+git commit -m "chore(services): register $SERVICE_NAME ($ROLE) — Refs #<workspace-tracking-issue>"
+```
+
+→ 이후 master agent 가 workspace 세션 시작 시 services.json read → sibling 의 `localPath` 가 자동으로 subagent `additionalDirectories` 에 추가됨 (master 가 `.claude/settings.json` 갱신, 또는 agent frontmatter 동적 보강).
+
+**Workspace 안 issue 와의 관계**:
+- 자식 service repo 의 issue 는 자기 repo 에서 `gh issue create` 로 생성 (자기 milestone + labels)
+- 자동으로 Single Project A 에 join (project number 가 hook cache 에 있어서 todowrite-issue-sync.sh 가 mapping)
+- 한 user-visible 의미 단위가 multi-repo 변경 → workspace 에 master issue + 각 service repo 에 자식 issue (cross-reference)
+
+---
 
 ### Phase 0 — Pre-flight checks
 

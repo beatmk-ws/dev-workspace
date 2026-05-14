@@ -10,6 +10,13 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
+# Private repo 에서 `gh issue view` 호출 시 issues:read scope 필수.
+# 부재 시 step 2 가 항상 fail → PR check 가 admin-merge 우회 외에 통과 못함.
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
 jobs:
   check:
     runs-on: ubuntu-latest

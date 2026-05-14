@@ -93,15 +93,28 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
    - `gh issue close $N` (Closes 의 경우, actual close)
 5. subagent 가 master 에게 완료 보고 (변경 파일 list + 검증 결과 + commit SHA)
 
-### C. Code Review (codex cross-review)
+### C. Code Review (codex cross-review) — **auto-trigger**
 
-1. subagent 의 "done" 보고 직후 master 는:
-2. **`/cross-review` skill 호출** — `codex review --commit <sha>` (또는 `--base main`)
-3. Codex 반환 findings:
-   - **Critical (P0-P1)**: master 가 subagent 재호출해서 fix → 다시 1-3 반복
-   - **Important (P2)**: `.context/milestones/{current}.json` 의 `codeReviews[issueN]` 에 저장 + 사용자 알림
-   - **Suggestion**: 같은 milestone 파일에 저장, 후속 issue 로 전환 가능
-4. 모든 critical 해소 후 issue truly complete 로 간주
+1. subagent 의 "done" 보고 (commit SHA + issue #N 포함) 직후 master 가 **자동 호출**:
+   ```
+   Skill('cross-review', '--commit <sha> --issue <N>')
+   ```
+2. `/cross-review` skill (Step 1 `--commit` 분기): `git show <sha>` 의 변경만 codex 에게 review 요청
+3. Skill 의 Step 6 가 findings 를 자동으로 `.context/milestones/<currentMilestone>.json` 의 `codeReviews[<N>]` 에 write
+   - format: `{commit, reviewer, findings: [...], appliedFixes: [], reviewedAt}`
+   - **Idempotent** — 같은 issue 다회 호출 시 덮어쓰기
+4. Master 가 findings 를 보고 분기:
+   - **Critical (P0-P1)** 1+ → subagent 재호출해서 fix → 새 commit → 1-3 반복 (재호출은 같은 issue)
+   - **Important (P2)** 만 → 사용자에게 critical 없음 + P2 list 보여주고 issue 완료 처리 또는 후속 issue 분리 결정
+   - **Suggestion** 만 → 진행
+5. 모든 critical 해소 후 issue truly complete 로 간주 (subagent 의 자기 self-review = confirmation bias, 신뢰 X)
+
+**스킵 조건** (auto-trigger 안 해도 되는 경우):
+- chore/docs/typo commit (`subagent 가 명시적으로 "no-review" 신호` 또는 commit 이 `chore:` prefix + 변경 < 20 줄)
+- codex CLI 부재 (Step 1 prereq 실패 — graceful skip)
+- 같은 commit 에 이미 cross-review 있음 (`codeReviews[<N>].commit == <sha>`) — 단 P0/P1 가 남아있으면 재실행
+
+이 룰을 어기면 (cross-review 안 거치고 issue close): 사용자가 검증 시 미발견 회귀 발생 risk ↑. confirmation bias = 검증된 anti-pattern.
 
 ### D. Release (milestone 완료)
 

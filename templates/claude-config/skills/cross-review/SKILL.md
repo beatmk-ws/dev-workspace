@@ -16,10 +16,18 @@ description: 외부 모델(OpenAI Codex CLI 기반 GPT-5/GPT-4o)로 현재 브�
 /cross-review --concern performance        # 성능 관점
 /cross-review --concern regression         # 회귀/이전 패턴 위반
 /cross-review --model gpt-4o               # 모델 override (default: gpt-5)
-/cross-review --since <commit>             # 특정 commit 이후 변경
+/cross-review --since <commit>             # 특정 commit 이후 변경 (commit 범위)
+/cross-review --commit <sha>               # 단일 commit 리뷰 (1 commit 만, master workflow auto-trigger)
+/cross-review --commit <sha> --issue <N>   # + findings 를 .context/milestones/<current>.json codeReviews[N] 에 저장
+/cross-review --save                       # 결과를 context/cross-reviews/<date>-<sha>.md 에 archive
 ```
 
 여러 옵션 조합 가능: `/cross-review src/auth --concern security --model gpt-5`
+
+**Master workflow 통합 패턴** (Master Workflow Phase C):
+- Subagent 가 commit 완료 보고 → master 가 `/cross-review --commit <sha> --issue <N>` 자동 호출
+- 응답의 Critical (P0/P1) findings → master 가 subagent 재호출해서 fix
+- Important (P2) / Suggestion → milestone 파일 codeReviews 에 저장 후 사용자 알림
 
 ## Prerequisites (실행 전 확인)
 
@@ -41,7 +49,8 @@ description: 외부 모델(OpenAI Codex CLI 기반 GPT-5/GPT-4o)로 현재 브�
 
 - 인자 없음 → `git diff origin/main...HEAD` (현재 브랜치의 main 대비 변경분)
 - 인자에 path → `git diff origin/main...HEAD -- <path>` 또는 `cat <path>` (단일 파일인 경우)
-- `--since` 있으면 → `git diff <commit>..HEAD`
+- `--since <commit>` → `git diff <commit>..HEAD` (commit 이후 모든 변경 누적)
+- `--commit <sha>` → `git show <sha>` (단일 commit 의 변경만 — master workflow auto-trigger 케이스)
 
 **size guard**:
 - diff 가 10000 줄 초과면 사용자에게 경고 + 진행 여부 확인. "너무 크면 결과 품질 ↓ 비용 ↑. 특정 디렉토리로 좁히기를 권장합니다."
@@ -127,6 +136,54 @@ Codex 응답을 마크다운으로 그대로 보여주되, **앞에 메타 정�
 사용자가 `--save` 옵션 줬으면, `context/cross-reviews/{date}-{commit-hash}.md` 에 저장:
 - 회귀 분석 시 reference
 - 외부 메모리 인프라의 일부 (#14 와 연결)
+
+### Step 6 — (Master workflow auto-trigger) milestone 파일에 findings 저장
+
+`--commit <sha> --issue <N>` 둘 다 있으면 자동 실행. master agent 가 subagent done 직후 호출하는 케이스.
+
+```bash
+# .context/plan.json 에서 currentMilestone + 그 파일 경로
+PLAN_PATH=".context/plan.json"
+CURRENT_MS=$(jq -r .currentMilestone "$PLAN_PATH" 2>/dev/null)
+MS_FILE=$(jq -r ".milestones[\"$CURRENT_MS\"].file" "$PLAN_PATH" 2>/dev/null)
+[ -z "$MS_FILE" ] && { echo "⚠ currentMilestone 파일 부재 — codeReviews 저장 skip"; exit 0; }
+
+# Codex 응답을 parse 해서 findings 추출 (P0/P1/P2/P3 prefix 패턴)
+FINDINGS_JSON=$(node -e '
+  const out = require("fs").readFileSync("/tmp/codex-output.md", "utf8");
+  // simple parse: lines starting with - 🔴 / 🟡 / Critical: / Suggestion:
+  const findings = [];
+  out.split("\n").forEach(line => {
+    const m = line.match(/(P[0-3]|Critical|Important|Suggestion)[:\-]\s*(.+)/i);
+    if (m) findings.push(m[0].trim());
+  });
+  console.log(JSON.stringify(findings));
+')
+
+# milestone 파일 codeReviews[<N>] 에 entry write
+node -e '
+  const fs = require("fs");
+  const f = ".context/'$MS_FILE'";
+  const m = JSON.parse(fs.readFileSync(f));
+  m.codeReviews = m.codeReviews || {};
+  m.codeReviews["'$ISSUE_N'"] = {
+    commit: "'$COMMIT_SHA'",
+    reviewer: "codex-'$MODEL'",
+    findings: '"$FINDINGS_JSON"',
+    appliedFixes: [],
+    reviewedAt: new Date().toISOString().slice(0,10)
+  };
+  fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
+'
+
+echo "✓ Findings saved to .context/$MS_FILE codeReviews[$ISSUE_N]"
+```
+
+이후 master agent 의 결정:
+- Critical (P0/P1) finding 1+ → subagent 재호출해서 fix → 다시 /cross-review 호출 (loop)
+- Important (P2) / Suggestion 만 → 사용자 알림 + 그대로 진행 (issue 완료 처리 OK)
+
+**Idempotent**: 같은 issue 에 여러 번 호출되면 가장 최신 review 가 덮어쓴다. 이전 review 내용 보존이 필요하면 사용자가 `--save` 옵션 함께 사용 → archive 에 별도 저장.
 
 ## Don'ts
 

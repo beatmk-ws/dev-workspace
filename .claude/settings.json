@@ -51,7 +51,8 @@
     "additionalDirectories": [
       "c:\\Users\\erako\\.claude\\skills",
       "c:\\Users\\erako\\.claude\\skills\\cross-review",
-      "c:\\Users\\erako\\Documents\\lab\\tasklab-workspace"
+      "c:\\Users\\erako\\Documents\\lab\\tasklab-workspace",
+      "c:\\Users\\erako\\Documents\\lab\\tasklab-workspace\\.claude"
     ]
   },
   "hooks": {

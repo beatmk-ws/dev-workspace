@@ -1,9 +1,57 @@
 {
   "$schema": "Claude Code shared project settings template (committed to git)",
-  "$usage": "각 레포의 .claude/settings.json으로 복사. hooks 경로는 프로젝트 루트 기준.",
+  "$usage": "각 레포의 .claude/settings.json 으로 복사. hooks 경로는 프로젝트 루트 기준. permissions.allow 는 broad wildcard 위주 — 좁은 패턴 누적되면 매 param 변경마다 재승인 발생. 새 명령 승인 시 'Always allow with broader pattern' 옵션 권장. destructive op (rm -rf, force-push main/master, reset --hard) 는 deny 로 명시 차단.",
 
   "permissions": {
-    "allow": []
+    "allow": [
+      "Bash(git *)",
+      "Bash(gh *)",
+      "Bash(curl *)",
+      "Bash(docker *)",
+      "Bash(docker compose *)",
+      "Bash(wsl *)",
+      "Bash(cp *)",
+      "Bash(mv *)",
+      "Bash(mkdir *)",
+      "Bash(chmod *)",
+      "Bash(find *)",
+      "Bash(ls *)",
+      "Bash(echo *)",
+      "Bash(cat *)",
+      "Bash(diff *)",
+      "Bash(grep *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(sed *)",
+      "Bash(awk *)",
+      "Bash(node *)",
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(bash *)",
+      "Bash(./gradlew *)",
+      "Bash(./mvnw *)",
+      "Bash(MSYS_NO_PATHCONV=* *)",
+      "Bash(KANBAN_URL=* *)",
+      "PowerShell(Get-* *)",
+      "PowerShell(Test-* *)",
+      "PowerShell(Resolve-* *)"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(rm -rf $HOME*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git push --force origin main*)",
+      "Bash(git push --force origin master*)",
+      "Bash(git reset --hard*)",
+      "Bash(git branch -D main*)",
+      "Bash(git branch -D master*)",
+      "Bash(dd if=*)"
+    ]
   },
   "hooks": {
     "PreToolUse": [
@@ -26,7 +74,7 @@
         ]
       },
       {
-        "$comment": "v0.5.5 #43 Layer 1 — TodoWrite proactive validation. 각 todo content 가 '#N <task>' 형식이고 실제 issue 존재해야 통과. 우회: settings 에서 hook 비활성화 (권장 X).",
+        "$comment": "TodoWrite proactive validation. 각 todo content 가 '#N <task>' 형식이고 실제 issue 존재해야 통과. 우회: settings 에서 hook 비활성화 (권장 X).",
         "matcher": "TodoWrite",
         "hooks": [
           {

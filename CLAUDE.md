@@ -357,6 +357,41 @@ main (릴리즈 전용, hook 보호)
         main  --no-ff merge + tag vX.Y.Z
 ```
 
+### Agent Teams (experimental — Claude Code 2.1.32+)
+
+`.claude/settings.json` 의 `env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` 로 활성. 활성 시 `TeamCreate` / `SendMessage` / `TeamDelete` tool 노출됨.
+
+**plain Agent + worktree 와 차이**:
+| 항목 | plain Agent | Agent Teams |
+|---|---|---|
+| 통신 | subagent → master 단방향 보고 | subagent ↔ subagent 메시징 + shared task list |
+| 작업 분배 | master 가 spawn 시점에 명시 | teammates 가 task list 에서 autonomous claim |
+| 컨텍스트 | 각 subagent 독립 | 독립 + 공유 task board |
+| 비용 | spawn 횟수에 비례 | 메시징 오버헤드 추가 |
+
+**언제 어느 것?**:
+- 사실상 모든 master workspace 작업은 **divide-and-conquer** (frontend-dev 는 FE repo, backend-dev 는 BE repo) → plain Agent + `isolation: "worktree"` 충분. **기본값으로 plain Agent 사용.**
+- Agent Teams 가 의미있는 케이스 (드물어야 함):
+  - 같은 issue 에 cross-layer change (frontend/backend 가 API contract 협상 필요)
+  - 경쟁 가설 디버깅 (여러 subagent 가 동시에 다른 root cause 추적, 결과 비교)
+  - 새 module/feature 의 design 단계에서 영역 분리 (parallel exploration)
+- 순차 작업 / 같은 파일 편집 / 강한 의존성 → Agent Teams 도 plain Agent 도 X. 단일 세션에서.
+
+**Master 가 Team 을 쓰기로 한 경우**: `TeamCreate({ members: [...] })` 로 팀 생성 → 각 member 에게 task list seed → master 는 monitor + integration 역할만. Team 결과는 plain Agent 와 동일하게 phase branch 에 머지.
+
+### Agent View (CLI dashboard)
+
+현재 세션에서 **왼쪽 화살표 ←** 키로 모든 Claude Code 세션 목록 dashboard 진입. running / waiting / idle 상태 한눈에. Esc 로 빠지면 세션은 그대로 backgrounded.
+
+- **Shift+↓**: 세션 사이 cycle
+- **새 세션 dispatch**: dashboard 에서 직접
+- **수신 받기**: 어느 subagent 가 input 대기 중인지 표시 → 거기로 점프
+
+**Master workspace pattern 과 사용**:
+- 여러 subagent 가 worktree 에서 작업 중일 때 progress 모니터링
+- subagent 가 사용자에게 질문 (`AskUserQuestion`) 했을 때 master 가 즉시 인지 → 응답 후 master 로 복귀
+- 장시간 작업 (build/test) 도는 동안 master 가 idle 상태 — dashboard 로 빠져나가서 다른 작업
+
 ### Framework Integration
 
 16. **FRAMEWORK GRAIN FIRST**: 외부 프레임워크/라이브러리와 통합할 때는 그 프레임워크의 standard 패턴을 먼저 파악하고 grain에 맞춰 구현한다. "단순해 보이니 minimal로 가자"는 판단은 거의 항상 standard 경로보다 비싸진다.

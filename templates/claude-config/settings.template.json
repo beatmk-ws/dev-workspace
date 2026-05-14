@@ -53,6 +53,10 @@
       "Bash(dd if=*)"
     ]
   },
+  "env": {
+    "$comment": "Agent Teams experimental — Claude Code 2.1.32+. master workspace 의 multi-subagent 패턴 활성. 자세한 룰: CLAUDE.md 의 Agent Teams 섹션. 비활성하려면 \"0\" 으로.",
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+  },
   "hooks": {
     "PreToolUse": [
       {

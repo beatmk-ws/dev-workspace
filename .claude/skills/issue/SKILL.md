@@ -32,8 +32,8 @@ allowed_tools: [Bash, Read, AskUserQuestion]
 ## Phase 0 — Context 로드
 
 ```bash
-# context/plan.json 에서 currentSeries 읽기 (manifest only)
-PLAN=$(cat context/plan.json 2>/dev/null)
+# .context/plan.json 에서 currentSeries 읽기 (manifest only)
+PLAN=$(cat .context/plan.json 2>/dev/null)
 [[ -z "$PLAN" ]] && { echo "⚠ plan.json 없음. /setup 먼저 실행 권장"; exit 1; }
 
 # 현재 시리즈 manifest 추출 (Claude 가 JSON parse)
@@ -308,7 +308,7 @@ ISSUE_URL=$(gh issue create \
   | tail -1)
 
 # Project 추가
-PROJECT_NUM=$(cat context/plan.json | jq -r '.sourceOfTruth.kanban' | grep -oE 'projects/[0-9]+' | grep -oE '[0-9]+')
+PROJECT_NUM=$(cat .context/plan.json | jq -r '.sourceOfTruth.kanban' | grep -oE 'projects/[0-9]+' | grep -oE '[0-9]+')
 gh project item-add $PROJECT_NUM --owner "$OWNER" --url "$ISSUE_URL"
 
 # Custom field 갱신 (Series, Track, Priority)
@@ -333,7 +333,7 @@ Supplement 모드면 이 phase 는 `gh issue edit` 으로 대체 (Phase 2d 참�
 
 ```bash
 # milestone 이 plan.json 에 없으면 추가 (사용자에게 confirm)
-EXISTING=$(cat context/plan.json | jq -r ".currentSeries[\"$SERIES\"].openMilestones[]" | grep -c "^$MILESTONE$")
+EXISTING=$(cat .context/plan.json | jq -r ".currentSeries[\"$SERIES\"].openMilestones[]" | grep -c "^$MILESTONE$")
 if [[ "$EXISTING" == "0" ]]; then
   echo "⚠ Milestone $MILESTONE 가 plan.json 에 없음. 추가할까?"
   # AskUserQuestion → yes 면 plan.json 갱신

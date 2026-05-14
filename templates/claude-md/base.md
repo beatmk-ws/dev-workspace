@@ -12,10 +12,10 @@
 ${DESCRIPTION}
 
 ## Context Files
-- `context/context.json` -- 프로젝트 스택, 규칙, 패턴, 디렉토리 구조
-- `context/plan.json` -- 개발 로드맵 및 진행 상황
+- `.context/context.json` -- 프로젝트 스택, 규칙, 패턴, 디렉토리 구조
+- `.context/plan.json` -- 개발 로드맵 및 진행 상황
 - `context/references.json` -- 외부 레퍼런스 및 도구
-${IF_PRIMARY: - `context/integrated-context.json` -- 멀티 레포 통합 컨텍스트}
+${IF_PRIMARY: - `.context/integrated-context.json` -- 멀티 레포 통합 컨텍스트}
 
 **이 파일들은 항상 최신 상태를 유지해야 합니다.**
 

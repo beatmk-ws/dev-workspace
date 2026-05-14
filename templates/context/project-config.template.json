@@ -1,6 +1,6 @@
 {
   "$schema": "Project / Kanban URL config template",
-  "$usage": "context/project-config.json 으로 복사. plan.json 이 없거나 minimal 인 repo (예: BE/container 같이 dashboard 의 plan.json 을 공유) 가 .githooks/post-commit 의 Status flip 을 동작시키려면 이 파일이 필요. dashboard 처럼 sourceOfTruth.kanban 가진 plan.json 이 있으면 불필요.",
+  "$usage": ".context/project-config.json 으로 복사. plan.json 이 없거나 minimal 인 repo (예: BE/container 같이 dashboard 의 plan.json 을 공유) 가 .githooks/post-commit 의 Status flip 을 동작시키려면 이 파일이 필요. dashboard 처럼 sourceOfTruth.kanban 가진 plan.json 이 있으면 불필요.",
 
   "_note": "kanban 필드만 있으면 됨. bootstrap-project-cache.sh 가 이걸 읽어 GitHub Project 의 ID + Status field + options 를 캐시.",
   "kanban": "https://github.com/users/{{GITHUB_OWNER}}/projects/{{PROJECT_NUMBER}}"

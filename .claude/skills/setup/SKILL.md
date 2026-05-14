@@ -357,8 +357,8 @@ type: feedback
 | 릴리즈된 phase 1줄 요약 | memory/plan-archive-released.md |
 | 릴리즈 detail | git tag + git log |
 | 아키텍처 결정 / 절대 규칙 | CLAUDE.md + memory |
-| API 계약 / 공유 타입 | context/integrated-context.json (변경은 issue 워크플로) |
-| 현재 시리즈 manifest | context/plan.json (~50 라인 manifest only) |
+| API 계약 / 공유 타입 | .context/integrated-context.json (변경은 issue 워크플로) |
+| 현재 시리즈 manifest | .context/plan.json (~50 라인 manifest only) |
 
 plan.json 의 task-level detail 은 모두 issue 로 이전. plan.json 은 offline /
 GitHub-down 상황 대비 + Claude 시작 시 빠른 컨텍스트 로드용 manifest.
@@ -957,7 +957,7 @@ TodoWrite 의 todo `in_progress` 진입 시 GitHub Project Status field 를 "In 
 
 ### 10d. `.claude/hooks/bootstrap-project-cache.sh` (cache 초기화)
 
-`context/plan.json` 의 `sourceOfTruth.kanban` URL 에서 owner / project number 파싱 → `gh api graphql` 로 Project ID + Status field ID + 옵션 ID 조회 → `.claude/hooks/.project-cache.json` 저장. todowrite-issue-sync.sh 가 처음 실행 시 자동 호출.
+`.context/plan.json` 의 `sourceOfTruth.kanban` URL 에서 owner / project number 파싱 → `gh api graphql` 로 Project ID + Status field ID + 옵션 ID 조회 → `.claude/hooks/.project-cache.json` 저장. todowrite-issue-sync.sh 가 처음 실행 시 자동 호출.
 
 cir-forensic 의 `.claude/hooks/bootstrap-project-cache.sh` 가 reference impl. 새 프로젝트에 그대로 복사.
 

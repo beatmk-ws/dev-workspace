@@ -1,6 +1,6 @@
 {
   "$schema": "Claude Code development roadmap template",
-  "$usage": "초기화 시 첫 번째 phase의 description을 채워서 context/plan.json으로 저장",
+  "$usage": "초기화 시 첫 번째 phase의 description을 채워서 .context/plan.json으로 저장",
 
   "version": "0.1.0",
   "lastUpdated": "${TODAY}",

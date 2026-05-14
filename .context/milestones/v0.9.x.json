@@ -4,7 +4,7 @@
   "status": "in_progress",
   "createdAt": "2026-05-13",
   "branches": ["v0.9.0-codex-p2-fixes", "feature/phase-9-master-workspace-experiment (legacy naming)"],
-  "scope": "1) Cross-model review skill (Codex CLI integration) — Done. 2) Agent View + Subagent 패턴 검증 — partial (frontend-dev/backend-dev 정의 + auto-route 검증). 3) tasklab 실험 결과 → cir-cti reframe (OpenCTI clone, Indicator vertical slice). 4) lab/tasklab-* 폐기 — done. 5) Plan structure refactor (index + per-milestone files) — done in this commit. 6) /setup workspace mode codification — pending. 7) /milestone codex dialog — pending. 8) Master workflow doc (codex at design + review) — partial.",
+  "scope": "1) Cross-model review skill (Codex CLI integration) — Done. 2) Agent View + Subagent 패턴 검증 — partial (frontend-dev/backend-dev 정의 + auto-route 검증). 3) tasklab 실험 결과 → cir-cti reframe (OpenCTI clone, Indicator vertical slice). 4) lab/tasklab-* 폐기 — done. 5) Plan structure refactor (index + per-milestone files) — done. 6) /setup workspace + service-workspace-aware mode codification — codified (testing pending). 7) /milestone codex --cross-design dialog — codified (testing pending). 8) /issue + /release new plan structure 적응 — codified (testing pending). 9) Master workflow auto-trigger (cross-review --commit --issue + milestone codeReviews write-back) — codified (testing pending). 10) Agent Teams experimental 활성 + Agent View 문서화 — codified (testing pending). 다음: views/teams/setup 통합 테스트 → cir-cti 신규 시작.",
   "issues": [
     { "n": 10, "title": "[meta] phase-9 — Master Workspace Experiment (parent)", "status": "in_progress" },
     { "n": 11, "title": "[skill] Cross-model review skill (/cross-review)", "status": "closed", "completedAt": "2026-05-13" },

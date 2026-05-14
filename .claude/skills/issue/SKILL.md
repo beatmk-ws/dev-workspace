@@ -29,20 +29,27 @@ allowed_tools: [Bash, Read, AskUserQuestion]
 
 ---
 
-## Phase 0 — Context 로드
+## Phase 0 — Context 로드 (new plan structure)
 
 ```bash
-# .context/plan.json 에서 currentSeries 읽기 (manifest only)
+# .context/plan.json (index) 에서 manifest 읽기
 PLAN=$(cat .context/plan.json 2>/dev/null)
 [[ -z "$PLAN" ]] && { echo "⚠ plan.json 없음. /setup 먼저 실행 권장"; exit 1; }
 
-# 현재 시리즈 manifest 추출 (Claude 가 JSON parse)
-# - currentSeries.* 의 active milestone / next milestone
-# - milestoneRefs (description)
-# - maintenanceBranches
+# 현재 milestone + lastReleased + 전체 milestones map
+CURRENT_MS=$(jq -r .currentMilestone <<< "$PLAN")        # 예: v0.5.x
+CURRENT_MS_FILE=$(jq -r ".milestones[\"$CURRENT_MS\"].file" <<< "$PLAN")  # 예: milestones/v0.5.x.json
+LAST_RELEASED=$(jq -r '.lastReleased // empty' <<< "$PLAN")
 
-# multi-repo 감지
-[[ "$(echo "$PLAN" | jq -r .sourceOfTruth.tasks)" =~ "{" ]] && IS_MULTI_REPO=true
+# 현재 milestone 파일 read (있으면)
+[ -n "$CURRENT_MS_FILE" ] && CURRENT_MS_DATA=$(cat ".context/$CURRENT_MS_FILE" 2>/dev/null)
+
+# Workspace mode (services.json 존재) 면 sibling service repos manifest
+SERVICES=$(jq -r '.services // [] | .[] | "\(.name):\(.role):\(.gh)"' .context/services.json 2>/dev/null)
+
+# multi-repo 감지: services.json 의 services 비어있지 않거나, services 가 1+
+IS_MULTI_REPO=false
+[ -n "$SERVICES" ] && IS_MULTI_REPO=true
 
 # memory/feedback-version-series-identity.md 의 시리즈 정체성 로드 (Claude 가 read)
 ```
@@ -307,9 +314,24 @@ ISSUE_URL=$(gh issue create \
   --body "$BODY" \
   | tail -1)
 
-# Project 추가
-PROJECT_NUM=$(cat .context/plan.json | jq -r '.sourceOfTruth.kanban' | grep -oE 'projects/[0-9]+' | grep -oE '[0-9]+')
-gh project item-add $PROJECT_NUM --owner "$OWNER" --url "$ISSUE_URL"
+ISSUE_NUM=$(echo "$ISSUE_URL" | grep -oE '[0-9]+$')
+
+# Project 추가 — new plan structure 에서 project number lookup 순서:
+# 1) .claude/hooks/.project-cache.json (setup 이 채움 — workspace + service 모두)
+# 2) .context/services.json (workspace mode)
+# 3) 부재 시 사용자 안내 + skip (issue 는 생성됨, Project add 만 fail)
+PROJECT_NUM=$(jq -r '.projectNumber // empty' .claude/hooks/.project-cache.json 2>/dev/null)
+PROJECT_OWNER=$(jq -r '.projectOwner // empty' .claude/hooks/.project-cache.json 2>/dev/null)
+[ -z "$PROJECT_NUM" ] && PROJECT_NUM=$(jq -r '.projectNumber // empty' .context/services.json 2>/dev/null)
+[ -z "$PROJECT_OWNER" ] && PROJECT_OWNER=$(jq -r '.projectOwner // empty' .context/services.json 2>/dev/null)
+[ -z "$PROJECT_OWNER" ] && PROJECT_OWNER="$OWNER"
+
+if [ -z "$PROJECT_NUM" ]; then
+  echo "⚠ Project number not found in .claude/hooks/.project-cache.json or .context/services.json"
+  echo "   issue 는 생성됬으나 Project add 는 skip. /setup 으로 cache 채우면 다음부터 자동."
+else
+  gh project item-add $PROJECT_NUM --owner "$PROJECT_OWNER" --url "$ISSUE_URL"
+fi
 
 # Custom field 갱신 (Series, Track, Priority)
 ITEM_ID=$(gh project item-list $PROJECT_NUM --owner "$OWNER" --format json | jq -r ".items[] | select(.content.url==\"$ISSUE_URL\") | .id")
@@ -327,18 +349,39 @@ Supplement 모드면 이 phase 는 `gh issue edit` 으로 대체 (Phase 2d 참�
 
 ---
 
-## Phase 7 — plan.json manifest 갱신 (필요 시)
+## Phase 7 — Milestone 파일 issues[] 에 entry append (new structure)
 
-새 milestone 인 경우 (예: 다음 시리즈 첫 issue) plan.json 의 `currentSeries.<series>.openMilestones` 또는 `next` 갱신:
+issue 생성 직후 — `.context/milestones/<vX.Y.x>.json` 의 `issues[]` 에 새 entry append. master 가 다음 세션에서 milestone 파일 read 만으로 issue list 파악.
 
 ```bash
-# milestone 이 plan.json 에 없으면 추가 (사용자에게 confirm)
-EXISTING=$(cat .context/plan.json | jq -r ".currentSeries[\"$SERIES\"].openMilestones[]" | grep -c "^$MILESTONE$")
-if [[ "$EXISTING" == "0" ]]; then
-  echo "⚠ Milestone $MILESTONE 가 plan.json 에 없음. 추가할까?"
-  # AskUserQuestion → yes 면 plan.json 갱신
-fi
+SERIES_KEY=$(echo "$MILESTONE" | sed -E 's/^(v[0-9]+\.[0-9]+)\..*/\1.x/')
+MS_FILE=".context/milestones/${SERIES_KEY}.json"
+
+[ -f "$MS_FILE" ] && node -e '
+  const fs = require("fs");
+  const f = "'$MS_FILE'";
+  const m = JSON.parse(fs.readFileSync(f));
+  m.issues = m.issues || [];
+  // 중복 방지: 같은 n 이 이미 있으면 update, 아니면 push
+  const existing = m.issues.findIndex(i => i.n === '$ISSUE_NUM');
+  const entry = {
+    n: '$ISSUE_NUM',
+    title: "'$TITLE'",
+    status: "open",
+    track: "'$TRACK'",
+    priority: "'$PRIORITY'"
+  };
+  if (existing >= 0) m.issues[existing] = entry;
+  else m.issues.push(entry);
+  fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
+'
 ```
+
+**plan.json index 자체는 갱신 X** — index 는 milestone 의 status / file 만 가리킴 (issue list X). issue 변경마다 index 손대지 않는 게 핵심.
+
+**새 milestone 인 경우** (사용자가 `--milestone` 으로 plan.json 에 없는 새 vX.Y.x 지정):
+- `AskUserQuestion`: "Milestone $MILESTONE 가 plan.json 에 없음. /milestone $MILESTONE 로 새 milestone 인프라 셋업할까? 아니면 그대로 issue 만 생성?"
+- 후자 선택 시 — 사용자 책임. plan.json + milestone 파일 없이 진행 (warning).
 
 ---
 

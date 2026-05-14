@@ -58,12 +58,14 @@ fi
 # 주의: git commit/push 의 message body 안에 'git checkout -b ...' 같은 텍스트가
 # 들어있을 수 있어 false positive 가능 → 명령의 첫 토큰이 commit/push 이면 skip.
 
-if [[ "${BRANCH_NAME_BYPASS:-0}" != "1" ]]; then
+if [[ "${BRANCH_NAME_BYPASS:-0}" != "1" ]] && ! echo "$COMMAND" | grep -qE '(^|[[:space:]])BRANCH_NAME_BYPASS=1'; then
 
-  # COMMAND 의 첫 토큰이 git commit / git push 이면 branch 생성 아니라 skip.
+  # COMMAND 의 첫 git 서브커맨드 가 commit/push/log/show/diff/status 면 새 branch
+  # 생성 아님 → skip. env-var prefix (FOO=bar git ...) 제거 후 판정.
   # (commit message body 의 documentation 텍스트가 매치되는 false positive 회피)
-  FIRST_GIT_CMD=$(echo "$COMMAND" | head -1 | sed -nE 's/^[[:space:]]*git[[:space:]]+([a-zA-Z-]+).*/\1/p')
-  if [[ "$FIRST_GIT_CMD" == "commit" || "$FIRST_GIT_CMD" == "push" || "$FIRST_GIT_CMD" == "log" || "$FIRST_GIT_CMD" == "show" || "$FIRST_GIT_CMD" == "diff" || "$FIRST_GIT_CMD" == "status" ]]; then
+  CLEAN_HEAD=$(echo "$COMMAND" | head -1 | sed -E 's/^([[:space:]]*[A-Z_][A-Z0-9_]*=[^[:space:]]+[[:space:]]+)+//')
+  FIRST_GIT_CMD=$(echo "$CLEAN_HEAD" | sed -nE 's/^[[:space:]]*git[[:space:]]+([a-zA-Z-]+).*/\1/p')
+  if [[ "$FIRST_GIT_CMD" == "commit" || "$FIRST_GIT_CMD" == "push" || "$FIRST_GIT_CMD" == "log" || "$FIRST_GIT_CMD" == "show" || "$FIRST_GIT_CMD" == "diff" || "$FIRST_GIT_CMD" == "status" || "$FIRST_GIT_CMD" == "add" || "$FIRST_GIT_CMD" == "rm" || "$FIRST_GIT_CMD" == "mv" || "$FIRST_GIT_CMD" == "stash" || "$FIRST_GIT_CMD" == "rebase" || "$FIRST_GIT_CMD" == "merge" || "$FIRST_GIT_CMD" == "tag" || "$FIRST_GIT_CMD" == "fetch" || "$FIRST_GIT_CMD" == "pull" || "$FIRST_GIT_CMD" == "remote" || "$FIRST_GIT_CMD" == "config" || "$FIRST_GIT_CMD" == "init" || "$FIRST_GIT_CMD" == "clone" || "$FIRST_GIT_CMD" == "reset" ]]; then
     exit 0
   fi
 

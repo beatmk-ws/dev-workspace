@@ -52,13 +52,70 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 ### 세션 시작 시 (필수 -- 작업 전에 반드시 실행)
 
 1. 이 파일 (`CLAUDE.md`)
-2. `.context/context.json`, `.context/plan.json`
-3. `git status`, `git log --oneline -5`로 마지막 작업 상태 확인
-4. `plan.json` 확인: 현재 진행 중인 phase와 task 파악
-5. 작업 대상에 따라:
+2. `.context/context.json`
+3. **`.context/plan.json` (index)** — 마일스톤 목록 + 현재 milestone 포인터
+4. **`.context/milestones/{plan.currentMilestone}.json`** — 현재 milestone 의 상세 (이슈/결정/리뷰)
+5. `git status`, `git log --oneline -5` — 마지막 작업 상태
+6. Branch-aware 자동 감지: 현재 git branch 가 `vX.Y.Z-<slug>` 형태면 X.Y.x 가 active. `plan.json.currentMilestone` 와 다르면 사용자에게 분기 확인 prompt.
+7. 작업 대상에 따라:
    - 템플릿 작업: `templates/PROJECT-INIT.md` 읽기
    - 인프라 작업: `infra/docker-compose*.yml` 읽기
-6. 사용자에게 현재 상태 브리핑
+8. 사용자에게 현재 상태 브리핑
+
+### Context Loading 룰 (selective)
+
+**MUST load** (모든 세션):
+- `CLAUDE.md` / `.context/context.json` / `.context/plan.json` (index, 경량) / `.context/milestones/{current}.json`
+
+**DO NOT load by default** (context 비용):
+- 다른 마일스톤 파일 (`.context/milestones/v0.X.x.json` for X != current)
+- subagent 정의 (`.claude/agents/*.md`) 는 master 가 routing 결정 시 description 만 참고. 본문은 호출 시 spawn 된 subagent 가 자기 정의 read
+
+**Subagent 도 동일 룰 적용** — 작업 시작 시 master 의 plan.json + current milestone 만 load. 다른 milestone 또는 sibling subagent 정의는 무관심.
+
+## Master Workflow (master agent 의 표준 절차)
+
+### A. Milestone Design (codex 협업)
+
+1. 사용자 의도 → master 가 milestone scope draft (issues + dependencies + 추정)
+2. **`/milestone` skill 호출** — draft + project context 를 `codex exec` 로 critique
+3. Codex 반환 (missing concerns / over-scoped / edge cases) → master 가 통합
+4. 사용자 review/iterate → 확정
+5. `.context/milestones/v<X.Y>.x.json` 신규 작성 + gh issue 일괄 생성 + Project board attach + plan.json index 갱신
+
+### B. Issue Execution (subagent delegation)
+
+1. master 가 issue 분석 → 어느 subagent 가 적합한지 판단 (description 기반 auto-route)
+2. **subagent 호출** (frontend-dev / backend-dev / etc.)
+3. subagent 가 자기 repo 에서 작업 → commit (`Refs #N` / `Closes #N`)
+4. `post-commit-board-sync.sh` hook 이 자동:
+   - Project Status = In Progress (Refs) / Done (Closes)
+   - `gh issue close $N` (Closes 의 경우, actual close)
+5. subagent 가 master 에게 완료 보고 (변경 파일 list + 검증 결과 + commit SHA)
+
+### C. Code Review (codex cross-review)
+
+1. subagent 의 "done" 보고 직후 master 는:
+2. **`/cross-review` skill 호출** — `codex review --commit <sha>` (또는 `--base main`)
+3. Codex 반환 findings:
+   - **Critical (P0-P1)**: master 가 subagent 재호출해서 fix → 다시 1-3 반복
+   - **Important (P2)**: `.context/milestones/{current}.json` 의 `codeReviews[issueN]` 에 저장 + 사용자 알림
+   - **Suggestion**: 같은 milestone 파일에 저장, 후속 issue 로 전환 가능
+4. 모든 critical 해소 후 issue truly complete 로 간주
+
+### D. Release (milestone 완료)
+
+1. milestone 의 모든 issue close + 검증 완료 시 `/release vX.Y.0` skill
+2. milestone 파일 status=completed + releaseTag 갱신
+3. plan.json index lastReleased + currentMilestone 다음 (또는 next milestone draft 시작)
+4. 모든 변경 main 으로 `--no-ff` merge + tag vX.Y.0
+
+### 워크플로 invariants
+
+- **subagent 의 직접 code review 금지** — master 가 항상 codex cross-review 트리거 (subagent self-review = confirmation bias)
+- **codex 응답 그대로 적용 X** — master 가 sanity check 후 결정 (codex 도 실수 가능)
+- **milestone 단위 file scope** — 한 commit 이 여러 milestone 의 파일 동시 수정하는 케이스 회피 (불명확한 progression)
+- **branch 이름 = milestone 표시** — `vX.Y.Z-<slug>` 의 X.Y.x 가 그 commit 의 활성 milestone (post-commit hook 이 plan.json 과 cross-check 가능)
 
 ### Context Compact 발생 시
 

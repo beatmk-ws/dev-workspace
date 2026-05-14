@@ -1,102 +1,17 @@
 {
-  "version": "0.8.0",
-  "lastUpdated": "2026-05-07",
-  "phases": {
-    "phase-1-templates": {
-      "status": "completed",
-      "description": "Claude Code 프로젝트 초기화 템플릿 체계 구축 + 하네스 엔지니어링",
-      "releaseTag": "v0.2.0"
-    },
-    "phase-2-shared-infra": {
-      "status": "completed",
-      "description": "공유 로컬 Docker 인프라 구축 — 컨테이너 + root 계정만 관리, DB/유저는 각 BE 책임",
-      "releaseTag": "v0.2.0"
-    },
-    "phase-3-local-routing": {
-      "status": "completed",
-      "description": "Caddy 리버스 프록시 + 로컬 도메인 라우팅 + DB init 책임 분리 명확화",
-      "releaseTag": "v0.3.0",
-      "tasks": {
-        "caddy-proxy": { "status": "completed", "description": "Caddy 컨테이너 + Caddyfile (*.local 도메인)" },
-        "domain-port-registry": { "status": "completed", "description": "registry.json routing 섹션 — 프로젝트별 고유 도메인/포트 배정" },
-        "hosts-script": { "status": "completed", "description": "setup-hosts.sh — Windows hosts 파일 자동 업데이트" },
-        "db-init-separation": { "status": "completed", "description": "init SQL에서 프로젝트별 CREATE 제거, 각 BE의 db-init 프로파일로 이관" },
-        "project-init-update": { "status": "completed", "description": "PROJECT-INIT.md에 라우팅 + DB init 원칙 반영" }
-      }
-    },
-    "phase-4-infra-consolidation": {
-      "status": "completed",
-      "description": "멀티머신 환경 관리 + 인프라 통합 (Monitoring, Security, TOR) + 포트 전략 재설계 + Windows 워크스테이션 마이그레이션 + 정적 빌드 배포",
-      "releaseTag": "v0.4.0",
-      "tasks": {
-        "multi-machine-env": { "status": "completed", "description": "Windows 하드코딩 경로 제거, .env.example 크로스플랫폼, 상대경로 사용" },
-        "monitoring-integration": { "status": "completed", "description": "Prometheus/Grafana/Loki/Tempo/Pyroscope를 docker-compose monitor 프로파일로 통합" },
-        "security-integration": { "status": "completed", "description": "Keycloak/Vault를 docker-compose security 프로파일로 통합" },
-        "port-strategy": { "status": "completed", "description": "인프라 서비스 기본 포트 유지, FE(5173-5179)/BE(8081-8089) 대역 재배정" },
-        "cross-platform-hosts": { "status": "completed", "description": "setup-hosts.sh macOS/Linux/Windows 크로스플랫폼 지원" },
-        "legacy-cleanup": { "status": "completed", "description": "Windows 이전으로 Mac 레거시 컨테이너 자연 정리" },
-        "metadata-update": { "status": "completed", "description": "context.json, registry.json, plan.json, Caddyfile 업데이트" },
-        "infra-verify": { "status": "completed", "description": "Windows에서 MariaDB/Postgres/Redis/OpenSearch/Keycloak/Vault/Caddy 전체 기동 검증 완료" },
-        "windows-migration": { "status": "completed", "description": "Docker Desktop 설치, .env 이관, forensic 프로파일(Postgres+Redis+OpenSearch) + db/security/proxy 프로파일 전부 기동" },
-        "crlf-fix": { "status": "completed", "description": ".gitattributes로 *.sh/Dockerfile/Caddyfile/*.yml LF 강제 — Windows Git의 CRLF 변환이 Keycloak/Vault init 스크립트 실행 실패시키던 문제 해결" },
-        "static-build-routing": { "status": "completed", "description": "cir-forensic.localhost + :8888로 dashboard 정적 빌드 서빙 (Caddy file_server + SPA fallback, 팀원 LAN 접근 지원)" },
-        "opensearch-tuning": { "status": "completed", "description": "힙 4g + bootstrap.memory_lock=true + ulimits (memlock unlimited, nofile 65536) 운영급 튜닝" },
-        "redis-forensic-profile": { "status": "completed", "description": "redis 프로파일에 forensic 추가 (registry.json도 docker-compose와 동기화)" },
-        "local-llm-registration": { "status": "completed", "description": "local-llm 프로젝트 relatedProjects에 등록" }
-      }
-    },
-    "phase-5-gitlab": {
-      "status": "completed",
-      "description": "LAN 전용 self-hosted GitLab Enterprise Edition 도입 (팀 SCM 통합)",
-      "releaseTag": "v0.5.0",
-      "tasks": {
-        "compose-service": { "status": "completed", "description": "docker-compose.yml에 gitlab 프로파일 + gitlab/gitlab-ee:latest 서비스 추가 (메모리 8g, 볼륨 3개)" },
-        "external-url-strategy": { "status": "completed", "description": "external_url을 LAN IP(192.168.20.11:8929)로 고정하여 사용자/팀원 모두 동일 URL 사용 — clone URL/이메일/리다이렉트 일관성" },
-        "env-vars": { "status": "completed", "description": "GITLAB_EXTERNAL_HOST/WEB_PORT/ROOT_EMAIL/ROOT_PASSWORD를 .env로 관리" },
-        "first-boot-verified": { "status": "completed", "description": "초기 reconfigure 6분 소요 후 healthy. Sign-in page 200 OK, gitlab-ee 18.11.1" },
-        "metadata-update": { "status": "completed", "description": "registry.json services + context.json infraServices에 gitlab 엔트리 추가" }
-      }
-    },
-    "phase-6-claude-tooling": {
-      "status": "completed",
-      "description": "Claude 하네스 확장 — /setup 스킬 + 병렬 에이전트(Git worktree) 규칙 템플릿화 및 4개 레포 백포트",
-      "releaseTag": "v0.6.0",
-      "tasks": {
-        "setup-skill": { "status": "completed", "description": "~/.claude/skills/setup/SKILL.md 생성 — 새 프로젝트 부트스트랩 (gh repo + .claude/ + CLAUDE.md + initial commit 자동화)" },
-        "parallel-agent-directives": { "status": "completed", "description": "templates/claude-md/agent-directives.md에 rules 11-15 (PHASE BRANCH 정책, isolation:worktree 병렬 spawn, 독립성 게이트, 통합 책임, worktree 생명주기) 추가" },
-        "backport-devworkspace": { "status": "completed", "description": "dev-workspace CLAUDE.md에 Parallel Agent Execution 섹션 반영" },
-        "backport-local-llm": { "status": "completed", "description": "local-llm CLAUDE.md 백포트 (feature/phase-2-parallel-agent-rules 브랜치에서 커밋)" },
-        "backport-forensic-be": { "status": "completed", "description": "cir-forensic-ai-be CLAUDE.md 백포트 (feature/phase-6-viewer-graph 브랜치)" },
-        "backport-forensic-dashboard": { "status": "completed", "description": "cir-forensic-ai-dashboard CLAUDE.md 백포트 (feature/phase-6-viewer-graph 브랜치)" }
-      }
-    },
-    "phase-7-dns-tls": {
-      "status": "completed",
-      "description": "LAN 팀원용 도메인 + HTTPS 환경 구축 (CoreDNS + Caddy tls internal) + same-origin /api/* + /ws-workspace 프록시 + BE 포트 분리 + Framework Grain 룰",
-      "releaseTag": "v0.7.0",
-      "tasks": {
-        "coredns-deploy": { "status": "completed", "description": "CoreDNS 컨테이너 (profile: dns/proxy/all, port 53 UDP+TCP) + Corefile로 *.internal 도메인 192.168.20.11 매핑 + 외부는 1.1.1.1/8.8.8.8 forward" },
-        "caddy-tls-internal": { "status": "completed", "description": "https://cir-forensic.internal:8443 with tls internal — Caddy 내장 CA(90일 자동 갱신), root CA 사용자/팀원 PC에 1회 설치" },
-        "caddy-same-origin-proxy": { "status": "completed", "description": "/api/* + /ws-workspace 핸들러로 BE 프록시. Mixed Content + CORS 차단 해소. WebSocket Upgrade 자동 전달" },
-        "be-port-split": { "status": "completed", "description": "팀 정적 빌드 트래픽은 stable BE(:8086), 본인 dev/HMR은 :8083으로 분리. Worktree 기반 격리" },
-        "windows-firewall": { "status": "completed", "description": "방화벽 규칙: 53 TCP/UDP, 8443 TCP (Private/Domain profile only). 네트워크 프로파일 Public→Private 변경" },
-        "team-setup-doc": { "status": "completed", "description": "infra/docs/TEAM-SETUP.md — DNS 추가 + Caddy CA 설치 OS별(Win/Mac/Linux) 가이드" },
-        "framework-grain-rule": { "status": "completed", "description": "agent-directives.md rule 16 추가 — 프레임워크 통합 시 reference impl 우선, sunk-cost patching 함정 경계 (BlockSuite 통합 사례 기반)" }
-      }
-    },
-    "phase-8-pentest-onboarding": {
-      "status": "completed",
-      "description": "cir-pentest-* 4개 repo (be/dashboard/extension/scanner) onboarding — cir-forensic 패턴 정렬 + LAN HTTPS/CoreDNS 라우팅 + 자체 docker-compose (scanner) + stable worktree + db-init 패턴 정착",
-      "releaseTag": "v0.8.0",
-      "tasks": {
-        "dev-workspace-infra": { "status": "completed", "description": "Corefile에 *.internal pentest 도메인 추가, Caddyfile에 cir-pentest.localhost/:8889/cir-pentest.internal:8443 블록 (same-origin /api/*), docker-compose에 :8889 + PENTEST_DASHBOARD_DIST 볼륨, registry.json dashboardStatic+beStable+scanner alwaysOn, .env(.example) 포트 변수 — 검증 완료 (issue #6)" },
-        "cir-pentest-ai-be": { "status": "completed", "description": "feature/phase-8-onboarding-alignment — .env (POSTGRES_PASSWORD 1줄, db-init 전용, forensic-be 패턴), .env.example 단순화, .claude/{settings.local.json,project-config.json,hooks/{bootstrap-project-cache.sh,check-commit-issue.sh}}, CLAUDE.md 154→284줄(Issue-driven workflow + Agent Directives 1-16 + BE-Specific) + Multi-Project Context에 scanner ownership 명시, application-local.yml CORS 보강, docker-compose에서 중복 scanner 서비스 제거" },
-        "cir-pentest-ai-dashboard": { "status": "completed", "description": "feature/phase-8-onboarding-alignment — .env.example/.env (VITE_SERVER_URL=빈값 same-origin), vite.config.ts proxy /api→8084, CLAUDE.md Agent Directives 1-16, .claude/references.json 신규 (ASM/Pentest 도메인: 5 tool 카테고리 + 11 reference DB + finding architecture)" },
-        "cir-pentest-ai-extension": { "status": "completed", "description": "feature/phase-8-claude-setup — .claude/ 전체 신규(settings, hooks, context, plan, references), CLAUDE.md 신규(DevTools Manifest V3 컨벤션 + Workflow Policies + Agent Directives 1-16 + Browser Extension Specific), .gitignore 보강. npm run build 통과" },
-        "cir-pentest-ai-scanner": { "status": "completed", "description": "feature/phase-8-claude-and-compose — .claude/ 보강(settings/hooks/plan/references + context.json deployment 섹션), CLAUDE.md 확장(API 엔드포인트 보존+Port&EnvVar Policy+Agent Directives 1-16+Scanner-Specific), 자체 docker-compose.yml(profile:scanner, environment.PORT=${SCANNER_PORT:-3001} ← src/index.mjs가 process.env.PORT 읽음), .env.example, .gitignore 보강. node --check + docker compose config 통과. **scanner repo가 sentinel-scanner의 single owner** (BE compose에서 중복 정의 제거됨)" },
-        "stable-worktrees": { "status": "completed", "description": "cir-pentest-ai-be-stable + cir-pentest-ai-dashboard-stable worktree 생성 (main 체크아웃). BE-stable은 추후 :8087 포트로 기동(Caddy 팀 트래픽 프록시 대상). dashboard-stable의 dist를 Caddy가 mount" },
-        "db-init-pattern": { "status": "completed", "description": "BE의 .env가 docker-compose db-init 전용으로 root password 1줄만 (forensic-be 패턴 정착). BE 자체는 application-local.yml/application.yml로 동작. .env에 BE app 자격증명을 넣지 않는다는 원칙 명시" }
-      }
-    }
+  "$usage": "Plan INDEX. master 가 세션 시작 시 load. 상세 milestone scope/issues 는 .context/milestones/v<X.Y>.x.json. Branch-aware: 현재 git branch vX.Y.Z-<slug> 형태면 X.Y.x 가 active.",
+  "version": "0.9.0",
+  "lastUpdated": "2026-05-14",
+  "currentMilestone": "v0.9.x",
+  "lastReleased": "v0.8.0",
+  "milestones": {
+    "v0.2.x": { "status": "completed", "identity": "Claude Code 템플릿 체계 + 공유 인프라 (phase-1, phase-2)", "releaseTag": "v0.2.0", "file": "milestones/v0.2.x.json" },
+    "v0.3.x": { "status": "completed", "identity": "Caddy 로컬 라우팅 + DB init 분리 (phase-3)", "releaseTag": "v0.3.0", "file": "milestones/v0.3.x.json" },
+    "v0.4.x": { "status": "completed", "identity": "인프라 통합 + Windows 마이그레이션 + 정적 빌드 (phase-4)", "releaseTag": "v0.4.0", "file": "milestones/v0.4.x.json" },
+    "v0.5.x": { "status": "completed", "identity": "GitLab self-hosted (phase-5)", "releaseTag": "v0.5.0", "file": "milestones/v0.5.x.json" },
+    "v0.6.x": { "status": "completed", "identity": "Claude 하네스 확장 — /setup skill + 병렬 worktree (phase-6)", "releaseTag": "v0.6.0", "file": "milestones/v0.6.x.json" },
+    "v0.7.x": { "status": "completed", "identity": "LAN HTTPS + CoreDNS + same-origin proxy + Framework Grain (phase-7)", "releaseTag": "v0.7.0", "file": "milestones/v0.7.x.json" },
+    "v0.8.x": { "status": "completed", "identity": "cir-pentest-* 4 repos onboarding (phase-8)", "releaseTag": "v0.8.0", "file": "milestones/v0.8.x.json" },
+    "v0.9.x": { "status": "in_progress", "identity": "Master Workspace Experiment — 3-tier 아키텍처 + Codex 통합 워크플로 (phase-9)", "file": "milestones/v0.9.x.json" }
   }
 }

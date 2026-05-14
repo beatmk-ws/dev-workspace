@@ -1,0 +1,46 @@
+{
+  "version": "v0.9.0",
+  "milestoneIdentity": "Master Workspace Experiment — 3-tier 아키텍처 (dev-workspace → *-workspace → service repos) + Codex 통합 워크플로 (design + cross-review) + plan structure refactor",
+  "status": "in_progress",
+  "createdAt": "2026-05-13",
+  "branches": ["v0.9.0-codex-p2-fixes", "feature/phase-9-master-workspace-experiment (legacy naming)"],
+  "scope": "1) Cross-model review skill (Codex CLI integration) — Done. 2) Agent View + Subagent 패턴 검증 — partial (frontend-dev/backend-dev 정의 + auto-route 검증). 3) tasklab 실험 결과 → cir-cti reframe (OpenCTI clone, Indicator vertical slice). 4) lab/tasklab-* 폐기 — done. 5) Plan structure refactor (index + per-milestone files) — done in this commit. 6) /setup workspace mode codification — pending. 7) /milestone codex dialog — pending. 8) Master workflow doc (codex at design + review) — partial.",
+  "issues": [
+    { "n": 10, "title": "[meta] phase-9 — Master Workspace Experiment (parent)", "status": "in_progress" },
+    { "n": 11, "title": "[skill] Cross-model review skill (/cross-review)", "status": "closed", "completedAt": "2026-05-13" },
+    { "n": 12, "title": "[infra] Agent View 워크플로 통합", "status": "open" },
+    { "n": 13, "title": "[experiment] Agent Teams experimental 활성", "status": "open" },
+    { "n": 14, "title": "[infra] 외부 메모리 인프라 (decisions/known-issues/recent-changes)", "status": "open" },
+    { "n": 15, "title": "[templates] dev-workspace 표준화 — /setup workspace mode + plan refactor + master workflow", "status": "in_progress" },
+    { "n": 16, "title": "[experiment] cir-forensic-workspace 신규 (Week 4 결정 후)", "status": "open" },
+    { "n": 17, "title": "[infra] phase-9.0 dev-workspace automation backfill", "status": "closed", "completedAt": "2026-05-14" },
+    { "n": 18, "title": "[fix] codex review P2 결함 3건", "status": "closed", "completedAt": "2026-05-14" }
+  ],
+  "decisions": [
+    "Single Project A 모델: master workspace 의 GitHub Project 를 자식 repos 가 공유 (별도 Project X) — 검증됨 (Tasklab #7 폐기 전에 검증)",
+    "Branch convention vX.Y.Z-<slug> mechanical enforcement (check-git-branch.sh)",
+    "context/ → .context/ rename (dot-prefix 컨벤션)",
+    "plan.json 을 index + per-milestone files 로 split — selective context loading",
+    "tasklab 실험 폐기 → cir-cti (OpenCTI clone) 로 재시도. cir-cti 자체는 dev-workspace 의 /setup workspace mode 검증 대상일 뿐",
+    "Codex 통합 두 시점: (a) /milestone 의 design dialog (b) issue 완료 시 cross-review trigger",
+    "Method A skip (cir-forensic-dashboard 가 이미 검증). Method C (implicit master) → Method B (master + explicit subagents) 비교가 진짜 검증 대상",
+    "Subagent description 강화 (proactive / MUST be invoked when) — auto-routing 의 핵심 lever",
+    "additionalDirectories inheritance: subagent context 에 자동 적용 (frontend-dev throwaway test 검증)"
+  ],
+  "codexDesignReview": {
+    "$note": "/milestone codex dialog 미구현. v0.10.x 부터 적용 예정."
+  },
+  "codeReviews": {
+    "18": {
+      "commit": "931f8ec → 2077392",
+      "findings": [
+        "P2-1: pr-issue-check.yml — same-repo nonexistent ref 통과 (gh issue view continue)",
+        "P2-2: title 의 ref 가 두 번째 step BODY-only 로 우회",
+        "P2-3: check-git-branch.sh jq 부재 시 main commit fail-open"
+      ],
+      "appliedFixes": ["fail-closed for same-repo nonexistent", "BODY+TITLE 둘 다 검사", "jq → node 통일 + fail-closed when neither"]
+    }
+  },
+  "releaseTag": null,
+  "completedAt": null
+}

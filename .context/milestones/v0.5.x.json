@@ -1,0 +1,11 @@
+{
+  "version": "v0.5.0",
+  "milestoneIdentity": "LAN 전용 self-hosted GitLab Enterprise Edition (phase-5-gitlab)",
+  "status": "completed",
+  "releaseTag": "v0.5.0",
+  "tasks": {
+    "compose-service": "docker-compose gitlab 프로파일 + gitlab/gitlab-ee:latest (메모리 8g, 볼륨 3개)",
+    "external-url-strategy": "external_url을 LAN IP(192.168.20.11:8929)로 고정 — clone URL/이메일/리다이렉트 일관성",
+    "first-boot-verified": "초기 reconfigure 6분 후 healthy. Sign-in page 200 OK, gitlab-ee 18.11.1"
+  }
+}

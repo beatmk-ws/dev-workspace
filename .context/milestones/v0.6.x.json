@@ -1,0 +1,11 @@
+{
+  "version": "v0.6.0",
+  "milestoneIdentity": "Claude 하네스 확장 — /setup skill + 병렬 에이전트(Git worktree) 규칙 + 4 repos 백포트 (phase-6-claude-tooling)",
+  "status": "completed",
+  "releaseTag": "v0.6.0",
+  "tasks": {
+    "setup-skill": "~/.claude/skills/setup/SKILL.md — 새 프로젝트 부트스트랩 자동화 (gh repo + .claude/ + CLAUDE.md)",
+    "parallel-agent-directives": "templates/claude-md/agent-directives.md rules 11-15 (PHASE BRANCH 정책, isolation:worktree, 독립성 게이트, 통합 책임)",
+    "backport": "dev-workspace / local-llm / cir-forensic-be / cir-forensic-dashboard CLAUDE.md 모두 반영"
+  }
+}

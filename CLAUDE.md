@@ -73,7 +73,32 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 > **main 브랜치는 릴리즈 전용. 직접 커밋 절대 금지.**
 
 - **main**: 사용자가 릴리즈 시점을 결정하면 그때만 `--no-ff` 머지
-- **vX.Y.Z-<feature-slug>**: 모든 개발은 feature 브랜치에서 수행
+- **vX.Y.Z-<feature-slug>**: 모든 개발 branch 의 유일한 형태
+
+**Branch 이름 규칙 (mechanical enforced — `.claude/hooks/check-git-branch.sh`)**:
+
+| 케이스 | 형태 | 예 |
+|---|---|---|
+| Feature work | `vX.Y.Z-<slug>` | `v0.9.0-codex-p2-fixes`, `v0.7.0-daemon` |
+| Hotfix | `vX.Y.Z-hotfix` | `v0.5.3-hotfix` |
+| Stable worktree | `vX.Y.Z-stable` | `v0.5.3-stable` |
+| RC | `vX.Y.Z-rcN` | `v0.7.0-rc1` |
+| Milestone tag (release 시점) | `vX.Y.Z` (branch X, tag O) | `v0.7.0` (tag at main HEAD) |
+
+**금지** (`check-git-branch.sh` 가 `git checkout -b` / `git switch -c` / `git branch <name>` 검사 후 차단):
+- ❌ `feature/<...>` prefix
+- ❌ `vX.Y.Z-issue-<N>-...` (이슈 번호 슬러그 — 이슈는 commit msg 의 `Refs/Closes #N` 으로 연동)
+- ❌ bare 슬러그 (예: `random-feature`) — version prefix 필수
+
+**한 milestone 안에 여러 슬러그 branch 가능** (큰 milestone 의 review scope 분리 목적):
+- 예: v0.9.0 = `v0.9.0-master-workspace-experiment` + `v0.9.0-codex-p2-fixes` + ...
+- 각 branch 가 1+ issue 처리. commit msg 에서 `Refs #N` (진행) / `Closes #N` (완료)
+
+**Issue close 시점**: `Closes #N` 은 main 머지 시 fire — feature branch 의 commit 만으로는 close X. release ritual (`/release`) 이 branch → main merge 를 처리하면 일괄 close.
+
+**Bypass (극히 드문 경우)**: `BRANCH_NAME_BYPASS=1 git checkout -b <비표준>`
+
+자세한 컨벤션: `templates/memory/feedback-branch-naming-version-suffix.md`
 
 ### 커밋 정책
 

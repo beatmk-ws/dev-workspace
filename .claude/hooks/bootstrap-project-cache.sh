@@ -14,8 +14,8 @@ set -uo pipefail
 
 REPO_ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 HOOK_DIR="$REPO_ROOT/.claude/hooks"
-PLAN_FILE="$REPO_ROOT/context/plan.json"
-PROJECT_CFG="$REPO_ROOT/context/project-config.json"
+PLAN_FILE="$REPO_ROOT/.context/plan.json"
+PROJECT_CFG="$REPO_ROOT/.claude/project-config.json"
 CACHE_FILE="$HOOK_DIR/.project-cache.json"
 
 # Find kanban URL — env var override / plan.json (dashboard) / project-config.json (BE/container).
@@ -41,8 +41,8 @@ fi
 
 if [[ -z "$KANBAN_URL" ]]; then
   echo "❌ kanban URL not found. Provide one of:" >&2
-  echo "    - context/plan.json (sourceOfTruth.kanban)" >&2
-  echo "    - context/project-config.json ({\"kanban\": \"https://github.com/users/.../projects/N\"})" >&2
+  echo "    - .context/plan.json (sourceOfTruth.kanban)" >&2
+  echo "    - .claude/project-config.json ({\"kanban\": \"https://github.com/users/.../projects/N\"})" >&2
   echo "    - env var KANBAN_URL=..." >&2
   exit 1
 fi
@@ -155,6 +155,55 @@ if [[ -z "$IN_PROGRESS_OPT" ]]; then
   exit 1
 fi
 
+# Validation Status field (optional — pentest 보드에 있음, 다른 프로젝트에 없을 수 있음)
+VALIDATION_FIELD_ID=$(gh api graphql -F owner="$OWNER" -F number="$PROJECT_NUM" -f query='
+  query($owner: String!, $number: Int!) {
+    user(login: $owner) {
+      projectV2(number: $number) {
+        fields(first: 30) {
+          nodes {
+            ... on ProjectV2SingleSelectField { id name }
+          }
+        }
+      }
+    }
+  }' --jq '.data.user.projectV2.fields.nodes[] | select(.name != null and (.name | test("validation"; "i"))) | .id' 2>/dev/null | head -1)
+
+PENDING_VERIFY_OPT=""
+VERIFIED_OPT=""
+if [[ -n "$VALIDATION_FIELD_ID" ]]; then
+  PENDING_VERIFY_OPT=$(gh api graphql -F owner="$OWNER" -F number="$PROJECT_NUM" -f query='
+    query($owner: String!, $number: Int!) {
+      user(login: $owner) {
+        projectV2(number: $number) {
+          fields(first: 30) {
+            nodes {
+              ... on ProjectV2SingleSelectField {
+                name
+                options { id name }
+              }
+            }
+          }
+        }
+      }
+    }' --jq '.data.user.projectV2.fields.nodes[] | select(.name != null and (.name | test("validation"; "i"))) | .options[] | select(.name | test("pending.+verif"; "i")) | .id' 2>/dev/null | head -1)
+  VERIFIED_OPT=$(gh api graphql -F owner="$OWNER" -F number="$PROJECT_NUM" -f query='
+    query($owner: String!, $number: Int!) {
+      user(login: $owner) {
+        projectV2(number: $number) {
+          fields(first: 30) {
+            nodes {
+              ... on ProjectV2SingleSelectField {
+                name
+                options { id name }
+              }
+            }
+          }
+        }
+      }
+    }' --jq '.data.user.projectV2.fields.nodes[] | select(.name != null and (.name | test("validation"; "i"))) | .options[] | select(.name == "Verified") | .id' 2>/dev/null | head -1)
+fi
+
 mkdir -p "$HOOK_DIR"
 cat > "$CACHE_FILE" <<EOF
 {
@@ -166,6 +215,11 @@ cat > "$CACHE_FILE" <<EOF
     "todo": "$TODO_OPT",
     "in_progress": "$IN_PROGRESS_OPT",
     "done": "$DONE_OPT"
+  },
+  "validation_field_id": "$VALIDATION_FIELD_ID",
+  "validation_options": {
+    "pending_user_verification": "$PENDING_VERIFY_OPT",
+    "verified": "$VERIFIED_OPT"
   }
 }
 EOF
@@ -173,3 +227,4 @@ EOF
 echo "✅ Cache bootstrapped: $CACHE_FILE"
 echo "   owner=$OWNER project=#$PROJECT_NUM status_field=$STATUS_FIELD_ID"
 echo "   options: todo=$TODO_OPT in_progress=$IN_PROGRESS_OPT done=$DONE_OPT"
+echo "   validation_field=$VALIDATION_FIELD_ID pending=$PENDING_VERIFY_OPT verified=$VERIFIED_OPT"

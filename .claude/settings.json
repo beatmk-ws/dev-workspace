@@ -35,7 +35,12 @@
       "PowerShell(Test-* *)",
       "PowerShell(Resolve-* *)",
       "Edit(~/.claude/skills/**)",
-      "Edit(~/.claude/**)"
+      "Edit(~/.claude/**)",
+      "Bash(cp c:/Users/erako/Documents/dev/dev-workspace/templates/claude-config/hooks/check-git-branch.sh c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/check-git-branch.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/dev-workspace/templates/claude-config/hooks/check-git-branch.sh c:/Users/erako/Documents/lab/tasklab-workspace/.claude/hooks/check-git-branch.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-pentest-ai-dashboard/.claude/hooks/post-commit-board-sync.sh c:/Users/erako/Documents/dev/dev-workspace/.claude/hooks/post-commit-board-sync.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-pentest-ai-dashboard/.claude/hooks/post-commit-board-sync.sh c:/Users/erako/Documents/dev/dev-workspace/templates/claude-config/hooks/post-commit-board-sync.sh)",
+      "Bash(cp c:/Users/erako/Documents/dev/cir-pentest-ai-dashboard/.claude/hooks/post-commit-board-sync.sh c:/Users/erako/Documents/lab/tasklab-workspace/.claude/hooks/post-commit-board-sync.sh)"
     ],
     "deny": [
       "Bash(rm -rf /*)",
@@ -71,6 +76,12 @@
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
             "if": "Bash(git commit*)",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-no-raw-issue-create.sh\"",
+            "if": "Bash(gh issue create*)",
+            "timeout": 10
           }
         ]
       },
@@ -93,6 +104,17 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-commit-board-sync.sh\"",
+            "if": "Bash(git commit*)",
+            "timeout": 60
           }
         ]
       }

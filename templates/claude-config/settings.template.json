@@ -70,6 +70,13 @@
             "if": "Bash(git commit*)",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
             "timeout": 10
+          },
+          {
+            "$comment": "raw `gh issue create` 차단 → /issue skill 사용 강제. 보드 누락 사고 방지. bypass: --bypass-issue-skill",
+            "type": "command",
+            "if": "Bash(gh issue create*)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-no-raw-issue-create.sh\"",
+            "timeout": 10
           }
         ]
       },
@@ -94,6 +101,18 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "$comment": "git commit 직후 자동 board sync — Refs #N → In Progress, Closes/Fixes/Resolves #N → Done + Pending User Verification (Validation field 있을 때). TodoWrite 우회한 직접 commit 케이스 커버. 사용자의 'issue close 안 됨' 문제 해소.",
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git commit*)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-commit-board-sync.sh\"",
+            "timeout": 60
           }
         ]
       }

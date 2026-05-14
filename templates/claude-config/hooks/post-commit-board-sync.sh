@@ -190,6 +190,15 @@ process_ref() {
       [[ -n "$VALIDATION_FIELD_ID" && -n "$PENDING_VERIFY_OPT" ]] && \
         apply_field "$item_id" "$VALIDATION_FIELD_ID" "$PENDING_VERIFY_OPT" \
           && log "✓ ${repo}#${num} → Pending User Verification"
+      # Actual issue close — GitHub 의 표준 'Closes 머지 시 close' 를 기다리지 않고
+      # commit 직후 close. cross-repo 도 OK (--repo 명시).
+      # 이미 close 된 issue 면 gh 가 '! Issue ... is already closed' 만 출력하고 exit 0.
+      REPO_FOR_CLOSE="$DEFAULT_OWNER/$repo"
+      if gh issue close "$num" --repo "$REPO_FOR_CLOSE" --reason completed 2>>"$LOG_FILE"; then
+        log "✓ ${REPO_FOR_CLOSE}#${num} → closed (gh issue close)"
+      else
+        log "WARN: ${REPO_FOR_CLOSE}#${num} close 실패 (권한 부족 또는 not found)"
+      fi
       ;;
   esac
 }

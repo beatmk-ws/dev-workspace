@@ -306,41 +306,54 @@ done
 
 `/setup` 자체도 복사 — workspace 가 자식 service 를 추가할 때 자기 안에서 `/setup --kind=service` 호출 가능.
 
-### Phase WS-7 — `.claude/agents/` 스캐폴딩
+### Phase WS-7 — `.claude/agents/` 스캐폴딩 (template instantiation)
 
 ```bash
 mkdir -p .claude/agents
 ```
 
-3개 base subagent 정의 (workspace 의 첫 진입 후 master 가 services.json 채우면서 `additionalDirectories` 조정):
+Layer 2 templates 를 변수 치환해서 Layer 3 instance 로 deploy. **Templates 위치**: `templates/claude-config/agents/` (3 templates + README).
 
-**`.claude/agents/frontend-dev.md`** (예시 — description 강화):
-```yaml
----
-name: frontend-dev
-description: MUST be invoked when working on frontend/UI code in sibling service repos (typically <name>-fe, <name>-dashboard). React/Vue/Svelte/etc. Reads sibling FE repo via additionalDirectories.
-tools: [Read, Edit, Write, Glob, Grep, Bash]
----
+**사용자 Q&A 로 수집할 변수** (workspace mode 의 Phase WS-1 또는 별도 step 에서):
 
-# frontend-dev
+| 변수 | 설명 | 예 (cir-cti 기준) |
+|---|---|---|
+| `${WORKSPACE_NAME}` | workspace 이름 (suffix `-workspace` 없이) | `cir-cti` |
+| `${FE_REPO_NAME}` / `${BE_REPO_NAME}` | service repo 이름 | `cir-cti-fe` / `cir-cti-be` |
+| `${FE_REPO_PATH}` / `${BE_REPO_PATH}` | service repo 상대 경로 | `../cir-cti-fe` / `../cir-cti-be` |
+| `${FE_STACK_KEYWORDS}` / `${BE_STACK_KEYWORDS}` | stack 설명 | `React/Vite/TS` / `Kotlin/Spring/GraphQL` |
+| `${FE_BUILD_VERIFY}` / `${BE_BUILD_VERIFY}` | 검증 명령 | `npx tsc --noEmit && npx vite build` / `./gradlew build` |
+| `${DB_MIGRATION_TOOL}` | 마이그레이션 도구 | `Flyway` |
+| `${DOMAIN_NAME}` | 도메인 이름 | `CTI` |
+| `${DOMAIN_KEYWORDS_UI}` / `${DOMAIN_KEYWORDS_API}` | trigger 키워드 | `UI / dashboard / page / component` / `API / endpoint / GraphQL schema / STIX schema` |
+| `${DOMAIN_ENTITY_HINTS}` | BE 도메인 entity 예시 | `Indicator / Observable / Relationship (STIX 2.1)` |
+| `${DOMAIN_REFERENCES}` | 외부 reference URL | `https://github.com/OpenCTI-Platform/opencti` |
+| `${EXTRA_NOTES}` | 프로젝트 특화 주의 | (선택) |
 
-Master delegates UI/frontend work to me. 내 작업 대상은 `.context/services.json` 에서 role="frontend" 인 sibling repo.
+**Deploy 절차**:
 
-## Workflow
-1. master 가 issue 와 함께 호출
-2. 해당 sibling repo 경로 read (additionalDirectories 로 접근)
-3. branch checkout (vX.Y.Z-<slug>) 또는 이미 존재하면 그 위에 작업
-4. 편집 → type-check / build verify → commit (`Refs #N` / 마지막 `Closes #N`)
-5. master 에게 commit SHA + 변경 파일 list 보고
+```bash
+TEMPLATES_DIR="${DEV_WORKSPACE}/templates/claude-config/agents"
+DEST=".claude/agents"
 
-## 주의
-- self-review X — 완료 보고만. master 가 cross-review 트리거
-- 다른 시리즈 회귀 발견 시 master 에게 hotfix 제안 (직접 분기 X)
+# 변수는 위 Q&A 에서 채워졌다고 가정 — envsubst 또는 sed 로 치환
+for tpl in fe-developer be-developer infra-developer; do
+  case "$tpl" in
+    fe-developer)   out_name="frontend-dev.md" ;;
+    be-developer)   out_name="backend-dev.md" ;;
+    infra-developer) out_name="infra-dev.md" ;;
+  esac
+  envsubst < "$TEMPLATES_DIR/${tpl}.template.md" > "$DEST/${out_name}"
+done
 ```
 
-`backend-dev.md`, `infra-dev.md` 도 같은 패턴.
+**Skip 옵션** — Q&A 에서 "FE 없음" / "BE 없음" 선택 시 그 template 만 skip. infra-dev 는 항상 deploy.
 
-**`additionalDirectories`** — service registry 채워지면 master 가 `.claude/settings.json` 의 `additionalDirectories` 또는 각 agent frontmatter 에 sibling path 추가.
+**Description 강도** — template 의 `description:` 라인 은 `MUST be invoked when ...` 패턴 + 구체 trigger 키워드 list. auto-routing 정확도가 여기서 결정됨. 변수 치환 후 description 이 그 프로젝트만의 독특한 trigger 가지도록.
+
+**`additionalDirectories`** — Phase WS-6 의 settings.json deploy 시점에 `${FE_REPO_PATH}`, `${BE_REPO_PATH}` 가 들어감. subagent context 가 inherit (검증됨 — frontend-dev throwaway test).
+
+**Layered Subagent Model 전체 설명**은 `templates/claude-config/agents/README.md` 참조 (Layer 1: generic role / Layer 2: stack template / Layer 3: project instance).
 
 ### Phase WS-8 — `.github/` templates
 

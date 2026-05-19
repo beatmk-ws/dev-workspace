@@ -90,6 +90,56 @@ local WORKSPACES = {
 
 local workspaces = WORKSPACES -- 기존 코드 호환 — discover_workspaces() 제거 후 같은 변수명 유지
 
+-- ========== 멀티-패널 프리셋 (직접 편집) ==========
+-- PRESETS — 특수 layout 을 키바인딩으로 spawn. WORKSPACES 와 마찬가지로 사용자
+-- 가 직접 매핑/추가/삭제.
+--
+-- type:
+--   'workspaces-grid' — WORKSPACES 의 처음 max_panes 개를 grid 로 spawn
+--                       (각 패널 = workspace 의 master claude)
+--   'static'          — panes array 의 명시 panes 를 순서대로 split
+--
+-- 단축키: Ctrl+Shift+<key>
+local PRESETS = {
+  -- [0] 🔭 Monitor — 모든 workspace 의 master claude grid (Agent View 모니터링 hub)
+  {
+    key = '0',
+    title = '🔭 Monitor',
+    description = 'All workspace masters grid (up to 4, 2x2)',
+    type = 'workspaces-grid',
+    max_panes = 4,
+  },
+  -- [/] 🔍 Search — claude + codex 좌우 분할 (cross-model 검색/리서치)
+  {
+    key = '/',
+    title = '🔍 Search',
+    description = 'Claude + Codex side-by-side for research/cross-model 비교',
+    type = 'static',
+    panes = {
+      { args = { 'cmd.exe', '/k', 'claude', '--continue' } },
+      { args = { 'cmd.exe', '/k', 'codex' }, direction = 'Right' },
+    },
+  },
+  -- 추가 예시 (주석 해제 + 수정):
+  --
+  -- [g] 🐙 Git overview — lazygit 만 단독
+  -- {
+  --   key = 'g', title = '🐙 Git', description = 'lazygit overview',
+  --   type = 'static',
+  --   panes = { { args = { 'cmd.exe', '/k', 'lazygit' } } },
+  -- },
+  --
+  -- [d] 📊 Dashboard — 모니터링 (Grafana 등) URL 띄우기
+  -- {
+  --   key = 'd', title = '📊 Dashboard', description = 'Monitoring URLs',
+  --   type = 'static',
+  --   panes = {
+  --     { args = { 'cmd.exe', '/k', 'start http://grafana.internal:3000' } },
+  --     { args = { 'cmd.exe', '/k', 'docker stats' }, direction = 'Right' },
+  --   },
+  -- },
+}
+
 -- ========== Mux server (백그라운드 daemon — GUI 닫혀도 panes/processes 유지) ==========
 -- 모델: wezterm-mux-server 가 백그라운드에서 모든 pane/process 상태 보관.
 -- GUI 는 mux 에 connect/disconnect 만. GUI 종료해도 claude --continue 세션 +
@@ -326,57 +376,61 @@ table.insert(config.keys, {
 
 -- (Tab rename 은 위 config.keys 의 Ctrl+Shift+E 로 정의됨)
 
--- ========== Preset 1: 🔭 Monitor tab — 모든 workspace 그리드 (Ctrl+Shift+0) ==========
--- 모든 *-workspace 의 claude --continue 를 한 tab 의 grid 에 띄움. Agent View 로
--- 각 workspace 의 subagent 모니터링용.
-table.insert(config.keys, {
-  key = '0',
-  mods = 'CTRL|SHIFT',
-  action = wezterm.action_callback(function(window, current_pane)
-    if #workspaces == 0 then return end
+-- ========== PRESETS 키바인딩 자동 등록 ==========
+-- 위 PRESETS 테이블 entry 마다 Ctrl+Shift+<key> 등록. type 따라 layout 함수 호출.
+local function spawn_preset(preset)
+  return wezterm.action_callback(function(window, current_pane)
     local mux_win = window:mux_window()
-    local tab, first_pane = mux_win:spawn_tab {
-      cwd = workspaces[1].path,
-      args = { 'cmd.exe', '/k', 'claude', '--continue' },
-    }
-    tab:set_title('🔭 Monitor')
+    local default_cwd = (workspaces[1] and workspaces[1].path) or wezterm.home_dir
 
-    -- 최대 4개 패널까지 (2x2 grid)
-    local current = first_pane
-    for i = 2, math.min(#workspaces, 4) do
-      local dir
-      if i == 2 then dir = 'Right'    -- 우상
-      elseif i == 3 then dir = 'Bottom' -- 좌하 (current = first_pane 의 split)
-                       current = first_pane
-      else dir = 'Bottom' end           -- 우하
-      current = current:split {
-        direction = dir,
-        cwd = workspaces[i].path,
+    if preset.type == 'workspaces-grid' then
+      if #workspaces == 0 then return end
+      local max = preset.max_panes or 4
+      local tab, first_pane = mux_win:spawn_tab {
+        cwd = workspaces[1].path,
         args = { 'cmd.exe', '/k', 'claude', '--continue' },
       }
-    end
-  end),
-})
+      tab:set_title(preset.title)
+      local current = first_pane
+      for i = 2, math.min(#workspaces, max) do
+        local dir
+        if i == 2 then dir = 'Right'
+        elseif i == 3 then dir = 'Bottom'; current = first_pane
+        else dir = 'Bottom' end
+        current = current:split {
+          direction = dir,
+          cwd = workspaces[i].path,
+          args = { 'cmd.exe', '/k', 'claude', '--continue' },
+        }
+      end
 
--- ========== Preset 2: 🔍 Search tab — claude + codex 좌우 분할 (Ctrl+Shift+/) ==========
--- 빠른 검색 / 리서치 용. claude + codex 양쪽에 같은 질문 던져서 비교 가능.
-table.insert(config.keys, {
-  key = '/',
-  mods = 'CTRL|SHIFT',
-  action = wezterm.action_callback(function(window, current_pane)
-    local mux_win = window:mux_window()
-    local tab, claude_pane = mux_win:spawn_tab {
-      cwd = (workspaces[1] and workspaces[1].path) or wezterm.home_dir,
-      args = { 'cmd.exe', '/k', 'claude', '--continue' },
-    }
-    tab:set_title('🔍 Search')
-    claude_pane:split {
-      direction = 'Right',
-      cwd = (workspaces[1] and workspaces[1].path) or wezterm.home_dir,
-      args = { 'cmd.exe', '/k', 'codex' },
-    }
-  end),
-})
+    elseif preset.type == 'static' then
+      if not preset.panes or #preset.panes == 0 then return end
+      local tab, first_pane = mux_win:spawn_tab {
+        cwd = preset.panes[1].cwd or default_cwd,
+        args = preset.panes[1].args,
+      }
+      tab:set_title(preset.title)
+      local current = first_pane
+      for i = 2, #preset.panes do
+        local p = preset.panes[i]
+        current = current:split {
+          direction = p.direction or 'Right',
+          cwd = p.cwd or default_cwd,
+          args = p.args,
+        }
+      end
+    end
+  end)
+end
+
+for _, preset in ipairs(PRESETS) do
+  table.insert(config.keys, {
+    key = preset.key,
+    mods = 'CTRL|SHIFT',
+    action = spawn_preset(preset),
+  })
+end
 
 -- (discover_siblings 제거됨 — WORKSPACES[N].siblings 에 explicit 명시)
 

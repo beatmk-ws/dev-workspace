@@ -14,7 +14,8 @@
     { "n": 15, "title": "[templates] dev-workspace 표준화 — /setup workspace mode + plan refactor + master workflow", "status": "in_progress" },
     { "n": 16, "title": "[experiment] cir-forensic-workspace 신규 (Week 4 결정 후)", "status": "open" },
     { "n": 17, "title": "[infra] phase-9.0 dev-workspace automation backfill", "status": "closed", "completedAt": "2026-05-14" },
-    { "n": 18, "title": "[fix] codex review P2 결함 3건", "status": "closed", "completedAt": "2026-05-14" }
+    { "n": 18, "title": "[fix] codex review P2 결함 3건", "status": "closed", "completedAt": "2026-05-14" },
+    { "n": 20, "title": "Codex issue-driven workflow harness", "status": "closed", "track": "infra", "priority": "P2", "completedAt": "2026-05-19" }
   ],
   "decisions": [
     "Single Project A 모델: master workspace 의 GitHub Project 를 자식 repos 가 공유 (별도 Project X) — 검증됨 (Tasklab #7 폐기 전에 검증)",
@@ -23,6 +24,9 @@
     "plan.json 을 index + per-milestone files 로 split — selective context loading",
     "tasklab 실험 폐기 → cir-cti (OpenCTI clone) 로 재시도. cir-cti 자체는 dev-workspace 의 /setup workspace mode 검증 대상일 뿐",
     "Codex 통합 두 시점: (a) /milestone 의 design dialog (b) issue 완료 시 cross-review trigger",
+    "Codex main master session 전환을 위해 AGENTS.md/CODEX.md 와 scripts/codex-workflow.ps1 를 model-neutral agent surface 로 추가하고, /setup 산출물에 workspace/service variants 를 포함",
+    "Codex 자연어 intent('작업 시작/이슈 만들어/커밋해/완료 처리/릴리즈해') 를 codex-workflow.ps1 start/issue/commit/finish/release-check 로 매핑해 issue-milestone-branch gate 를 강제",
+    "전역 Codex skill issue-driven-workflow 를 ~/.codex/skills 에 추가해 자연어 및 slash-like workflow 요청을 자동 트리거하도록 구성",
     "Method A skip (cir-forensic-dashboard 가 이미 검증). Method C (implicit master) → Method B (master + explicit subagents) 비교가 진짜 검증 대상",
     "Subagent description 강화 (proactive / MUST be invoked when) — auto-routing 의 핵심 lever",
     "additionalDirectories inheritance: subagent context 에 자동 적용 (frontend-dev throwaway test 검증)"

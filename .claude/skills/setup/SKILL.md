@@ -13,7 +13,7 @@ allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
 3. **GitHub 인프라** — Labels / Milestones / Project board (Series/Track/Priority/Validation 커스텀 필드)
 4. **PR/Issue templates** with priority/validation/importance fields
 5. **3중 강제 layer** — memory(advisory) + git commit-msg hook(100% local) + GitHub Action(100% PR gate) + branch protection(100% main gate)
-6. **CLAUDE.md** 컨벤션 자동 삽입
+6. **Model-neutral agent surface** — `AGENTS.md` + `CODEX.md` + `CLAUDE.md`
 7. **기존 kanban/노트 → issue** 마이그레이션 (선택)
 
 **Why this exists**: 단순 프롬프트나 CLAUDE.md 만으론 긴 세션에서 망각 발생. Memory + hook + GitHub Action 3 layer 결합 시 Claude / 사용자 manual / 외부 contributor 누구도 우회 불가능. 새 프로젝트마다 매번 같은 셋업 반복하는 노동 제거.
@@ -43,6 +43,7 @@ allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
 | 디렉토리 layout | sibling — `dev/<name>-workspace`, `dev/<name>-fe`, `dev/<name>-be` 형제 | standalone 또는 workspace 의 sibling 으로 추가 |
 | GitHub Project | **자체 소유** (Single Project A 모델) — sibling service repos 가 join | workspace 가 있으면 부모 Project A 에 join, 없으면 자체 Project |
 | Master workflow skills (`/cross-review`, `/issue`, `/milestone`, `/release`, `/hotfix`, `/setup`) | install (workspace = master agent home) | install X (workspace 가 master) |
+| Codex surface | `AGENTS.md` + `CODEX.md` workspace variant + `scripts/codex-workflow.ps1` | `AGENTS.md` + `CODEX.md` service variant + `scripts/codex-workflow.ps1` |
 | `.claude/agents/` | base subagent 정의 스캐폴딩 (frontend-dev / backend-dev / infra-dev) | X |
 | `.context/services.json` (service registry manifest) | empty array 로 생성 — 후속 `/setup --kind=service --workspace=<path>` 가 entry 추가 | X (자기 자신만) |
 | `.context/plan.json` + `milestones/` | 생성 (master 가 read) | optional (workspace 가 있으면 부모가 manage) |
@@ -254,7 +255,25 @@ type: feedback
 
 **MEMORY.md 인덱스 갱신**: 7 파일 한 줄씩 추가.
 
-### Phase WS-5 — CLAUDE.md (workspace 변종)
+### Phase WS-5 — Agent instructions (`AGENTS.md`, `CODEX.md`, `CLAUDE.md`)
+
+Workspace 는 Claude 전용 repo 가 아니라 **model-neutral master workspace** 여야 한다. 따라서 세 파일을 모두 생성한다:
+
+- `AGENTS.md` — Codex/agent 공통 세션 부트스트랩 + workspace contract
+  - 소스: `templates/codex-md/AGENTS.workspace.template.md`
+- `CODEX.md` — Codex master 세션용 실행 가이드
+  - 소스: `templates/codex-md/CODEX.workspace.template.md`
+- `CLAUDE.md` — Claude Code skill/Agent Teams/View용 가이드
+  - 아래 workspace 변종을 생성
+
+Codex 는 Claude slash skill 을 직접 실행하지 않는다. 대신 `AGENTS.md`/`CODEX.md` 가 `.claude/skills/*/SKILL.md` 를 executable specification 으로 참조한다. 이후 공통 script 가 생기면 Claude skill 과 Codex command surface 는 그 script 를 호출하는 thin wrapper 로 유지한다.
+
+Codex 가 issue/start/branch/commit/finish/release-check lifecycle 을 직접 실행할 수 있도록 공통 command 를 복사한다:
+
+```bash
+mkdir -p scripts
+cp "$DEV_WORKSPACE/scripts/codex-workflow.ps1" scripts/codex-workflow.ps1
+```
 
 Service Mode Phase 3 의 5 섹션 + 다음 workspace-only 섹션 추가:
 
@@ -405,6 +424,8 @@ Service Mode Phase 7/8/10 와 동일 install:
 - .claude/agents/: frontend-dev, backend-dev, infra-dev (base scaffolding)
 - .claude/hooks/: 7 hooks (commit-issue, branch, todowrite-sync/validate, post-commit board, bootstrap, no-raw-issue)
 - Memory feedback: 7 files (6 standard + master-workspace-orchestration)
+- AGENTS.md / CODEX.md: Codex master workspace surface
+- scripts/codex-workflow.ps1: Codex issue/start/branch/commit/finish/release-check command
 - CLAUDE.md: service mode 5 섹션 + master workflow 4 phase + sibling rules
 - .github/: PR template + 4 issue templates + (strict 이상) pr-issue-check action
 - Labels / Milestones: workspace repo 자체에 install
@@ -474,7 +495,7 @@ SIBLING_PATH="$(dirname "$WS_PATH")/$SERVICE_NAME"
 | 0 — Pre-flight | git repo / origin 확인 | + $WS_PATH validate (위 Pre-conditions). + Phase 0.5 (sibling 분기). 끝나면 `cd $SIBLING_PATH` |
 | 1 — Q&A | 6 questions Q1-Q6 | **service-only Q&A**: 이름 (positional arg 또는 ask) / role (frontend/backend/infra/cli/...) / stack 힌트 (선택). 시리즈 / milestone / 강제 layer 는 workspace 에서 상속 (`cat $WS_PATH/.context/plan.json`) |
 | 2 — Memory | 5 files 작성 | **SKIP** — 부모 workspace memory 가 source of truth. 자식 service repo 는 자체 memory 디렉토리 X |
-| 3 — CLAUDE.md | full 5 섹션 | **service-flavor (짧은 버전)**: "이 repo 는 service repo, master 는 $WS_PATH" + commit/issue 컨벤션 + "구조/마일스톤 결정은 workspace 에서". 시리즈 정체성 표는 workspace 에서 복사 |
+| 3 — Agent instructions | full `CLAUDE.md` | **service-flavor** `AGENTS.md` + `CODEX.md` + `CLAUDE.md`: "이 repo 는 service repo, master 는 $WS_PATH" + commit/issue 컨벤션 + "구조/마일스톤 결정은 workspace 에서". 시리즈 정체성 표는 workspace 에서 복사 |
 | 4 — .github/ templates | PR + 4 issue | 동일. **Cross-repo impact** 섹션에 workspace + sibling services 자동 채움 |
 | 5 — Labels + Milestones | 자기 repo install | 동일 — service repo 자체에도 동일 label set + 부모와 같은 milestone (cross-repo issue mirroring) |
 | 6 — Project create | 신규 Project 생성 | **SKIP**. 대신 `$WS_PATH/.context/services.json` 에서 `projectNumber` + `projectOwner` 읽어 `.claude/hooks/.project-cache.json` 채움. issue 생성 시 자동으로 그 Project 에 join. |

@@ -107,7 +107,29 @@ done
 
 ---
 
-## 4. `CLAUDE.md` 생성
+## 4. Agent instruction files 생성
+
+각 레포의 루트에 model-neutral agent 파일을 생성한다.
+
+- `AGENTS.md` -- Codex/agent 공통 세션 부트스트랩과 repo contract
+- `CODEX.md` -- Codex master/worker 실행 가이드
+- `CLAUDE.md` -- Claude Code 전용 skill/Agent Teams/View 가이드
+
+Workspace repo 와 service repo 는 서로 다른 템플릿을 사용한다:
+
+- workspace: `templates/codex-md/AGENTS.workspace.template.md`, `templates/codex-md/CODEX.workspace.template.md`
+- service: `templates/codex-md/AGENTS.service.template.md`, `templates/codex-md/CODEX.service.template.md`
+
+Codex 의 slash 목록은 Claude Code skill 과 1:1 대응하지 않는다. `/setup`, `/issue`, `/milestone`, `/hotfix`, `/release` 의 실제 계약은 GitHub Issue/Project + `.context/` + hooks 에 있고, Claude skill 은 그 계약을 실행하는 wrapper 로 취급한다.
+
+Codex 에서 issue/start/branch/commit/finish/release-check lifecycle 을 실행할 수 있도록 아래 공통 command 를 각 repo 에 복사한다:
+
+```powershell
+New-Item -ItemType Directory -Force -Path scripts
+Copy-Item <dev-workspace>\scripts\codex-workflow.ps1 scripts\codex-workflow.ps1
+```
+
+## 4-1. `CLAUDE.md` 생성
 
 각 레포의 루트에 `CLAUDE.md`를 생성.
 **조합 방식**: 아래 템플릿 파일을 순서대로 조합하여 하나의 CLAUDE.md를 생성.

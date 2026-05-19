@@ -18,6 +18,8 @@ Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라 + 
 
 ## Context Files
 
+- `AGENTS.md` -- Codex/agent 공통 세션 부트스트랩과 model-neutral 운영 규칙
+- `CODEX.md` -- Codex master/worker 실행 가이드
 - `.context/context.json` -- 프로젝트 구조, 관련 프로젝트 목록, 인프라 서비스 정보
 - `.context/plan.json` -- 개발 로드맵 및 진행 상황
 
@@ -52,20 +54,21 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 ### 세션 시작 시 (필수 -- 작업 전에 반드시 실행)
 
 1. 이 파일 (`CLAUDE.md`)
-2. `.context/context.json`
-3. **`.context/plan.json` (index)** — 마일스톤 목록 + 현재 milestone 포인터
-4. **`.context/milestones/{plan.currentMilestone}.json`** — 현재 milestone 의 상세 (이슈/결정/리뷰)
-5. `git status`, `git log --oneline -5` — 마지막 작업 상태
-6. Branch-aware 자동 감지: 현재 git branch 가 `vX.Y.Z-<slug>` 형태면 X.Y.x 가 active. `plan.json.currentMilestone` 와 다르면 사용자에게 분기 확인 prompt.
-7. 작업 대상에 따라:
+2. `AGENTS.md`, `CODEX.md` (Codex/main-agent 호환 표면)
+3. `.context/context.json`
+4. **`.context/plan.json` (index)** — 마일스톤 목록 + 현재 milestone 포인터
+5. **`.context/milestones/{plan.currentMilestone}.json`** — 현재 milestone 의 상세 (이슈/결정/리뷰)
+6. `git status`, `git log --oneline -5` — 마지막 작업 상태
+7. Branch-aware 자동 감지: 현재 git branch 가 `vX.Y.Z-<slug>` 형태면 X.Y.x 가 active. `plan.json.currentMilestone` 와 다르면 사용자에게 분기 확인 prompt.
+8. 작업 대상에 따라:
    - 템플릿 작업: `templates/PROJECT-INIT.md` 읽기
    - 인프라 작업: `infra/docker-compose*.yml` 읽기
-8. 사용자에게 현재 상태 브리핑
+9. 사용자에게 현재 상태 브리핑
 
 ### Context Loading 룰 (selective)
 
 **MUST load** (모든 세션):
-- `CLAUDE.md` / `.context/context.json` / `.context/plan.json` (index, 경량) / `.context/milestones/{current}.json`
+- `CLAUDE.md` / `AGENTS.md` / `CODEX.md` / `.context/context.json` / `.context/plan.json` (index, 경량) / `.context/milestones/{current}.json`
 
 **DO NOT load by default** (context 비용):
 - 다른 마일스톤 파일 (`.context/milestones/v0.X.x.json` for X != current)

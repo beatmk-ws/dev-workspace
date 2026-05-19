@@ -39,24 +39,30 @@ local ok_resurrect = false
 local resurrect = nil
 
 -- ========== 사용자 매핑 (직접 편집) ==========
--- WORKSPACES — 즐겨찾는 프로젝트를 N번 슬롯에 explicit 매핑.
--- 각 entry 의 `key` 가 단축키 — Ctrl+Shift+<key> / Ctrl+Shift+Alt+<key>.
--- 추가/삭제/순서변경 시 wezterm 재시작만 하면 launcher + 단축키 자동 반영.
+-- LAYOUTS — Ctrl+Shift+<key> (또는 Ctrl+Shift+Alt+<key>) 단축키로 spawn 되는
+-- 모든 layout 을 하나의 테이블로 관리. type 으로 종류 구분.
 --
--- 각 entry 의 siblings 는 그 workspace 의 "Ctrl+Shift+Alt+<key>" 자동 split 패널 대상.
--- 자유 경로 — `<prefix>-<role>` 컨벤션 불필요. cir-forensic-ai-dashboard 처럼
--- 다른 이름 prefix 도 OK.
-local WORKSPACES = {
+-- type 종류:
+--   'workspace'       — WezTerm Workspace 격리 환경 진입/생성. siblings 있으면
+--                       Ctrl+Shift+Alt+<key> 가 형제 서비스 패널 자동 split.
+--   'workspaces-grid' — workspace entries (type='workspace') 의 master claude
+--                       처음 max_panes 개를 grid 로 spawn (Monitor 같은 hub).
+--   'static'          — panes array 의 명시 panes 를 순서대로 split (Search,
+--                       Git lazygit, Dashboard 등 자유 layout).
+--
+-- 추가/삭제/순서변경 시 wezterm 재시작 (또는 Ctrl+Shift+R 로 reload config).
+local LAYOUTS = {
+  ---------- Workspace 격리 환경 (type='workspace') ----------
   -- Ctrl+Shift+1 — dev-workspace (meta repo)
   {
-    key = '1',
+    key = '1', type = 'workspace',
     name = 'dev-workspace',
     path = 'c:/Users/erako/Documents/dev/dev-workspace',
     siblings = {}, -- 메타 repo 라 서비스 형제 없음
   },
   -- Ctrl+Shift+2 — cir-cti-workspace (CTI 플랫폼)
   {
-    key = '2',
+    key = '2', type = 'workspace',
     name = 'cir-cti-workspace',
     path = 'c:/Users/erako/Documents/dev/cir-cti-workspace',
     siblings = {
@@ -64,11 +70,8 @@ local WORKSPACES = {
       { role = 'be', path = 'c:/Users/erako/Documents/dev/cir-cti-be' },
     },
   },
-  -- 추가 예시 (주석 해제 + 경로 수정):
-  --
-  -- Ctrl+Shift+3 — cir-forensic (형제 명명이 다른 케이스)
-  -- {
-  --   key = '3',
+  -- 추가 예시 — 주석 해제 + 경로 수정:
+  -- { key = '3', type = 'workspace',
   --   name = 'cir-forensic-workspace',
   --   path = 'c:/Users/erako/Documents/dev/cir-forensic-workspace',
   --   siblings = {
@@ -77,72 +80,38 @@ local WORKSPACES = {
   --     { role = 'container', path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-container' },
   --   },
   -- },
-  --
-  -- Ctrl+Shift+4 — cir-pentest (형제 더 많음)
-  -- {
-  --   key = '4',
-  --   name = 'cir-pentest-workspace',
-  --   path = 'c:/Users/erako/Documents/dev/cir-pentest-workspace',
-  --   siblings = {
-  --     { role = 'dashboard', path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-dashboard' },
-  --     { role = 'be',        path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-be' },
-  --     { role = 'extension', path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-extension' },
-  --     { role = 'scanner',   path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-scanner' },
-  --   },
-  -- },
-}
 
-local workspaces = WORKSPACES -- 기존 코드 호환 — discover_workspaces() 제거 후 같은 변수명 유지
-
--- ========== 멀티-패널 프리셋 (직접 편집) ==========
--- PRESETS — 특수 layout 을 키바인딩으로 spawn. WORKSPACES 와 마찬가지로 사용자
--- 가 직접 매핑/추가/삭제.
---
--- type:
---   'workspaces-grid' — WORKSPACES 의 처음 max_panes 개를 grid 로 spawn
---                       (각 패널 = workspace 의 master claude)
---   'static'          — panes array 의 명시 panes 를 순서대로 split
---
--- 단축키: Ctrl+Shift+<key>
-local PRESETS = {
-  -- [0] 🔭 Monitor — 모든 workspace 의 master claude grid (Agent View 모니터링 hub)
+  ---------- 멀티-패널 프리셋 (type='workspaces-grid' / 'static') ----------
+  -- Ctrl+Shift+0 — 🔭 Monitor (모든 workspace 의 master claude grid)
   {
-    key = '0',
+    key = '0', type = 'workspaces-grid',
     title = '🔭 Monitor',
     description = 'All workspace masters grid (up to 4, 2x2)',
-    type = 'workspaces-grid',
     max_panes = 4,
   },
-  -- [/] 🔍 Search — claude + codex 좌우 분할 (cross-model 검색/리서치)
+  -- Ctrl+Shift+/ — 🔍 Search (claude + codex 좌우 분할)
   {
-    key = '/',
+    key = '/', type = 'static',
     title = '🔍 Search',
-    description = 'Claude + Codex side-by-side for research/cross-model 비교',
-    type = 'static',
+    description = 'Claude + Codex side-by-side (cross-model 검색/리서치)',
     panes = {
       { args = { 'cmd.exe', '/k', 'claude', '--continue' } },
       { args = { 'cmd.exe', '/k', 'codex' }, direction = 'Right' },
     },
   },
-  -- 추가 예시 (주석 해제 + 수정):
-  --
-  -- [g] 🐙 Git overview — lazygit 만 단독
-  -- {
-  --   key = 'g', title = '🐙 Git', description = 'lazygit overview',
-  --   type = 'static',
-  --   panes = { { args = { 'cmd.exe', '/k', 'lazygit' } } },
-  -- },
-  --
-  -- [d] 📊 Dashboard — 모니터링 (Grafana 등) URL 띄우기
-  -- {
-  --   key = 'd', title = '📊 Dashboard', description = 'Monitoring URLs',
-  --   type = 'static',
-  --   panes = {
+  -- 추가 예시 — 주석 해제 + 수정:
+  -- { key = 'g', type = 'static', title = '🐙 Git', panes = {
+  --     { args = { 'cmd.exe', '/k', 'lazygit' } } } },
+  -- { key = 'd', type = 'static', title = '📊 Dashboard', panes = {
   --     { args = { 'cmd.exe', '/k', 'start http://grafana.internal:3000' } },
-  --     { args = { 'cmd.exe', '/k', 'docker stats' }, direction = 'Right' },
-  --   },
-  -- },
+  --     { args = { 'cmd.exe', '/k', 'docker stats' }, direction = 'Right' } } },
 }
+
+-- ========== 내부: type='workspace' entries 만 추출 (workspaces-grid 등에서 사용) ==========
+local workspaces = {}
+for _, e in ipairs(LAYOUTS) do
+  if e.type == 'workspace' then table.insert(workspaces, e) end
+end
 
 -- ========== Mux server (백그라운드 daemon — GUI 닫혀도 panes/processes 유지) ==========
 -- 모델: wezterm-mux-server 가 백그라운드에서 모든 pane/process 상태 보관.
@@ -351,24 +320,7 @@ local function switch_or_create_workspace(ws, with_siblings)
   end)
 end
 
-for _, ws in ipairs(workspaces) do
-  if ws.key then
-    -- Ctrl+Shift+<key>: workspace 단독 master pane
-    table.insert(config.keys, {
-      key = ws.key,
-      mods = 'CTRL|SHIFT',
-      action = switch_or_create_workspace(ws, false),
-    })
-    -- Ctrl+Shift+Alt+<key>: workspace + sibling 서비스 패널 자동 split
-    table.insert(config.keys, {
-      key = ws.key,
-      mods = 'CTRL|SHIFT|ALT',
-      action = switch_or_create_workspace(ws, true),
-    })
-  end
-end
-
--- Workspace picker (Ctrl+Shift+Space) — 이미 wezterm default 이나 명시
+-- ========== Workspace picker (Ctrl+Shift+Space) ==========
 table.insert(config.keys, {
   key = ' ',
   mods = 'CTRL|SHIFT',
@@ -378,10 +330,7 @@ table.insert(config.keys, {
   },
 })
 
--- (Tab rename 은 위 config.keys 의 Ctrl+Shift+E 로 정의됨)
-
--- ========== PRESETS 키바인딩 자동 등록 ==========
--- 위 PRESETS 테이블 entry 마다 Ctrl+Shift+<key> 등록. type 따라 layout 함수 호출.
+-- ========== Multi-pane preset spawn helper (type='workspaces-grid' / 'static') ==========
 local function spawn_preset(preset)
   return wezterm.action_callback(function(window, current_pane)
     local mux_win = window:mux_window()
@@ -428,15 +377,34 @@ local function spawn_preset(preset)
   end)
 end
 
-for _, preset in ipairs(PRESETS) do
-  table.insert(config.keys, {
-    key = preset.key,
-    mods = 'CTRL|SHIFT',
-    action = spawn_preset(preset),
-  })
-end
+-- ========== LAYOUTS 통합 keybinding 등록 — type 으로 분기 ==========
+for _, entry in ipairs(LAYOUTS) do
+  if not entry.key then goto continue end
 
--- (discover_siblings 제거됨 — WORKSPACES[N].siblings 에 explicit 명시)
+  if entry.type == 'workspace' then
+    -- Ctrl+Shift+<key>: workspace 단독 master pane
+    table.insert(config.keys, {
+      key = entry.key,
+      mods = 'CTRL|SHIFT',
+      action = switch_or_create_workspace(entry, false),
+    })
+    -- Ctrl+Shift+Alt+<key>: workspace + sibling 서비스 패널
+    table.insert(config.keys, {
+      key = entry.key,
+      mods = 'CTRL|SHIFT|ALT',
+      action = switch_or_create_workspace(entry, true),
+    })
+  elseif entry.type == 'workspaces-grid' or entry.type == 'static' then
+    -- Preset: Ctrl+Shift+<key>
+    table.insert(config.keys, {
+      key = entry.key,
+      mods = 'CTRL|SHIFT',
+      action = spawn_preset(entry),
+    })
+  end
+
+  ::continue::
+end
 
 -- ========== Diagnostic — log 에 매핑된 workspace 기록 ==========
 -- 보기: wezterm -- show-log (검색: "Workspace mapping")

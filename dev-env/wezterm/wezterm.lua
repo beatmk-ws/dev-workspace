@@ -53,33 +53,46 @@ local resurrect = nil
 -- 추가/삭제/순서변경 시 wezterm 재시작 (또는 Ctrl+Shift+R 로 reload config).
 local LAYOUTS = {
   ---------- Workspace 격리 환경 (type='workspace') ----------
-  -- Ctrl+Shift+1 — dev-workspace (meta repo)
+  -- Ctrl+Shift+1 — cir-cti (현재 활성 — workspace 모델 + Agent Teams)
   {
     key = '1', type = 'workspace',
-    name = 'dev-workspace',
-    path = 'c:/Users/erako/Documents/dev/dev-workspace',
-    siblings = {}, -- 메타 repo 라 서비스 형제 없음
-  },
-  -- Ctrl+Shift+2 — cir-cti-workspace (CTI 플랫폼)
-  {
-    key = '2', type = 'workspace',
-    name = 'cir-cti-workspace',
+    name = 'cir-cti',
     path = 'c:/Users/erako/Documents/dev/cir-cti-workspace',
     siblings = {
       { role = 'fe', path = 'c:/Users/erako/Documents/dev/cir-cti-fe' },
       { role = 'be', path = 'c:/Users/erako/Documents/dev/cir-cti-be' },
     },
   },
-  -- 추가 예시 — 주석 해제 + 경로 수정:
-  -- { key = '3', type = 'workspace',
-  --   name = 'cir-forensic-workspace',
-  --   path = 'c:/Users/erako/Documents/dev/cir-forensic-workspace',
-  --   siblings = {
-  --     { role = 'dashboard', path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard' },
-  --     { role = 'be',        path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-be' },
-  --     { role = 'container', path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-container' },
-  --   },
-  -- },
+  -- Ctrl+Shift+2 — cir-forensic (legacy — dashboard 이 entry, integrated-context 모델)
+  -- 추후 workspace 모델로 마이그레이션 예정 시 path 를 cir-forensic-workspace 로 변경.
+  {
+    key = '2', type = 'workspace',
+    name = 'cir-forensic',
+    path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard',
+    siblings = {
+      { role = 'be',        path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-be' },
+      { role = 'container', path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-container' },
+    },
+  },
+  -- Ctrl+Shift+3 — cir-pentest (legacy — dashboard 이 entry, integrated-context 모델)
+  {
+    key = '3', type = 'workspace',
+    name = 'cir-pentest',
+    path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-dashboard',
+    siblings = {
+      { role = 'be',        path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-be' },
+      { role = 'extension', path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-extension' },
+      { role = 'scanner',   path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-scanner' },
+    },
+  },
+  -- Ctrl+Shift+4 — dev-workspace (메타 repo: templates / infra / skills 작업)
+  -- 0 (Monitor) grid 에도 자동 포함되지만 4 로 직접 진입해서 code 작업 가능.
+  {
+    key = '4', type = 'workspace',
+    name = 'dev-workspace',
+    path = 'c:/Users/erako/Documents/dev/dev-workspace',
+    siblings = {}, -- 메타 repo 라 서비스 형제 없음
+  },
 
   ---------- 멀티-패널 프리셋 (type='workspaces-grid' / 'static') ----------
   -- Ctrl+Shift+0 — 🔭 Monitor (모든 workspace 의 master claude grid)

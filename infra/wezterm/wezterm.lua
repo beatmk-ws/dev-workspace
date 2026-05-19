@@ -141,23 +141,41 @@ for _, ws in ipairs(workspaces) do
 end
 
 -- ========== Build key bindings for first N workspaces (Ctrl+Shift+1..9) ==========
+-- 주의: WezTerm 의 key 는 소문자 + mods 명시. 대문자 ('R', 'L', 'P') 는 modifier 인식 꼬임.
+-- WezTerm default 유지 (override X): Ctrl+Shift+R = Reload Config (config 갱신 시 유용)
 config.keys = {
-  -- 패널 분할 / 이동 / 크기 / 닫기
+  -- 패널 분할 / 이동 / 닫기
   { key = 'd', mods = 'CTRL|SHIFT', action = act.SplitHorizontal { domain = 'CurrentPaneDomain' } },
   { key = 's', mods = 'CTRL|SHIFT', action = act.SplitVertical   { domain = 'CurrentPaneDomain' } },
   { key = 'LeftArrow',  mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Left' },
   { key = 'RightArrow', mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Right' },
   { key = 'UpArrow',    mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Up' },
   { key = 'DownArrow',  mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Down' },
+  { key = 'w', mods = 'CTRL|SHIFT', action = act.CloseCurrentPane { confirm = true } },
+
+  -- 패널 크기 조정 — Alt+arrow + vim 스타일 (Alt+arrow 가 shell 에 먹힐 때)
   { key = 'LeftArrow',  mods = 'ALT', action = act.AdjustPaneSize { 'Left', 3 } },
   { key = 'RightArrow', mods = 'ALT', action = act.AdjustPaneSize { 'Right', 3 } },
   { key = 'UpArrow',    mods = 'ALT', action = act.AdjustPaneSize { 'Up', 3 } },
   { key = 'DownArrow',  mods = 'ALT', action = act.AdjustPaneSize { 'Down', 3 } },
-  { key = 'w', mods = 'CTRL|SHIFT', action = act.CloseCurrentPane { confirm = true } },
+  { key = 'h', mods = 'CTRL|SHIFT|ALT', action = act.AdjustPaneSize { 'Left', 3 } },
+  { key = 'l', mods = 'CTRL|SHIFT|ALT', action = act.AdjustPaneSize { 'Right', 3 } },
+  { key = 'k', mods = 'CTRL|SHIFT|ALT', action = act.AdjustPaneSize { 'Up', 3 } },
+  { key = 'j', mods = 'CTRL|SHIFT|ALT', action = act.AdjustPaneSize { 'Down', 3 } },
+
+  -- Tab rename (Ctrl+Shift+E for Edit name) — Ctrl+Shift+R 은 default ReloadConfig 보존
+  { key = 'e', mods = 'CTRL|SHIFT', action = act.PromptInputLine {
+    description = 'Tab title (빈 값 = cwd 자동 복귀):',
+    action = wezterm.action_callback(function(window, pane, line)
+      if line ~= nil then
+        window:active_tab():set_title(line)
+      end
+    end),
+  }},
 
   -- Launcher + Command palette
-  { key = 'L', mods = 'CTRL|SHIFT', action = act.ShowLauncher },
-  { key = 'P', mods = 'CTRL|SHIFT', action = act.ActivateCommandPalette },
+  { key = 'l', mods = 'CTRL|SHIFT', action = act.ShowLauncher },
+  { key = 'p', mods = 'CTRL|SHIFT', action = act.ActivateCommandPalette },
 }
 
 -- Workspace shortcuts: Ctrl+Shift+1 → 첫 번째 discovered (=dev-workspace), 2, 3, ..., 9
@@ -175,19 +193,7 @@ for i, ws in ipairs(workspaces) do
   end
 end
 
--- ========== Tab rename (Ctrl+Shift+R) ==========
-table.insert(config.keys, {
-  key = 'R',
-  mods = 'CTRL|SHIFT',
-  action = act.PromptInputLine {
-    description = 'Tab title (빈 값 = cwd 자동 표시 복귀):',
-    action = wezterm.action_callback(function(window, pane, line)
-      if line ~= nil then
-        window:active_tab():set_title(line)
-      end
-    end),
-  },
-})
+-- (Tab rename 은 위 config.keys 의 Ctrl+Shift+E 로 정의됨)
 
 -- ========== Preset 1: 🔭 Monitor tab — 모든 workspace 그리드 (Ctrl+Shift+0) ==========
 -- 모든 *-workspace 의 claude --continue 를 한 tab 의 grid 에 띄움. Agent View 로

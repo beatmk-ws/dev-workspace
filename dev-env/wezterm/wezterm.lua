@@ -103,13 +103,17 @@ local LAYOUTS = {
     max_panes = 4,
   },
   -- Ctrl+Shift+/ — 🔍 Search (claude + codex 좌우 분할)
+  -- 주의: cwd 는 dev 부모 (any project 와 무관) + fresh claude (--continue X)
+  --       이유: cir-cti 등 main project conv 와 같은 jsonl 동시 write 방지
+  --             (race condition + 의도치 않은 /compact 발생 회피).
+  --       Search 는 one-off 검색/리서치 용도라 multi-turn 안 이어져도 OK.
   {
     key = '/', type = 'static',
     title = '🔍 Search',
-    description = 'Claude + Codex side-by-side (cross-model 검색/리서치)',
+    description = 'Claude + Codex side-by-side (cross-model 검색, isolated cwd)',
     panes = {
-      { args = { 'cmd.exe', '/k', 'claude', '--continue' } },
-      { args = { 'cmd.exe', '/k', 'codex' }, direction = 'Right' },
+      { args = { 'cmd.exe', '/k', 'claude' }, cwd = 'c:/Users/erako/Documents/dev' },
+      { args = { 'cmd.exe', '/k', 'codex' },  cwd = 'c:/Users/erako/Documents/dev', direction = 'Right' },
     },
   },
   -- 추가 예시 — 주석 해제 + 수정:

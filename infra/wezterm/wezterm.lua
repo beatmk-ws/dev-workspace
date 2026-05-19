@@ -87,15 +87,24 @@ config.tab_bar_at_bottom = false
 config.use_fancy_tab_bar = true
 config.show_new_tab_button_in_tab_bar = true
 
--- ========== Tab title: cwd 마지막 dir + 🤖 (claude) + 🔔 (bell) ==========
+-- ========== Tab title ==========
+-- 1) 사용자가 명시 설정한 title (Ctrl+Shift+R 또는 set_title API) 가 있으면 그걸 우선
+-- 2) 아니면 cwd 마지막 dir + 🤖 (claude) + 🔔 (bell) 로 자동
 wezterm.on('format-tab-title', function(tab, tabs, panes, conf, hover, max_width)
   local pane = tab.active_pane
+  local bell = (pane.has_unseen_output and not tab.is_active) and ' 🔔' or ''
+
+  -- 사용자 명시 title 우선
+  if tab.tab_title and tab.tab_title ~= '' then
+    return ' ' .. (tab.tab_index + 1) .. ': ' .. tab.tab_title .. bell .. ' '
+  end
+
+  -- 자동 — cwd 기반
   local cwd_short = 'shell'
   if pane.current_working_dir then
     local p = pane.current_working_dir.file_path or tostring(pane.current_working_dir)
     cwd_short = p:match('([^/\\]+)[/\\]?$') or 'shell'
   end
-  local bell = (pane.has_unseen_output and not tab.is_active) and ' 🔔' or ''
   local title = pane.title or ''
   local icon = title:lower():find('claude') and '🤖 ' or ''
   return ' ' .. (tab.tab_index + 1) .. ': ' .. icon .. cwd_short .. bell .. ' '
@@ -160,6 +169,117 @@ for i, ws in ipairs(workspaces) do
         cwd = ws.path,
         args = { 'cmd.exe', '/k', 'claude', '--continue' },
       },
+    })
+  end
+end
+
+-- ========== Tab rename (Ctrl+Shift+R) ==========
+table.insert(config.keys, {
+  key = 'R',
+  mods = 'CTRL|SHIFT',
+  action = act.PromptInputLine {
+    description = 'Tab title (빈 값 = cwd 자동 표시 복귀):',
+    action = wezterm.action_callback(function(window, pane, line)
+      if line ~= nil then
+        window:active_tab():set_title(line)
+      end
+    end),
+  },
+})
+
+-- ========== Preset 1: 🔭 Monitor tab — 모든 workspace 그리드 (Ctrl+Shift+0) ==========
+-- 모든 *-workspace 의 claude --continue 를 한 tab 의 grid 에 띄움. Agent View 로
+-- 각 workspace 의 subagent 모니터링용.
+table.insert(config.keys, {
+  key = '0',
+  mods = 'CTRL|SHIFT',
+  action = wezterm.action_callback(function(window, current_pane)
+    if #workspaces == 0 then return end
+    local mux_win = window:mux_window()
+    local tab, first_pane = mux_win:spawn_tab {
+      cwd = workspaces[1].path,
+      args = { 'cmd.exe', '/k', 'claude', '--continue' },
+    }
+    tab:set_title('🔭 Monitor')
+
+    -- 최대 4개 패널까지 (2x2 grid)
+    local current = first_pane
+    for i = 2, math.min(#workspaces, 4) do
+      local dir
+      if i == 2 then dir = 'Right'    -- 우상
+      elseif i == 3 then dir = 'Bottom' -- 좌하 (current = first_pane 의 split)
+                       current = first_pane
+      else dir = 'Bottom' end           -- 우하
+      current = current:split {
+        direction = dir,
+        cwd = workspaces[i].path,
+        args = { 'cmd.exe', '/k', 'claude', '--continue' },
+      }
+    end
+  end),
+})
+
+-- ========== Preset 2: 🔍 Search tab — claude + codex 좌우 분할 (Ctrl+Shift+/) ==========
+-- 빠른 검색 / 리서치 용. claude + codex 양쪽에 같은 질문 던져서 비교 가능.
+table.insert(config.keys, {
+  key = '/',
+  mods = 'CTRL|SHIFT',
+  action = wezterm.action_callback(function(window, current_pane)
+    local mux_win = window:mux_window()
+    local tab, claude_pane = mux_win:spawn_tab {
+      cwd = (workspaces[1] and workspaces[1].path) or wezterm.home_dir,
+      args = { 'cmd.exe', '/k', 'claude', '--continue' },
+    }
+    tab:set_title('🔍 Search')
+    claude_pane:split {
+      direction = 'Right',
+      cwd = (workspaces[1] and workspaces[1].path) or wezterm.home_dir,
+      args = { 'cmd.exe', '/k', 'codex' },
+    }
+  end),
+})
+
+-- ========== Preset 3: workspace + sibling services (Ctrl+Shift+Alt+1..9) ==========
+-- 워크스페이스 + 자식 서비스 (FE/BE) 패널 자동 구성. tab title = workspace name.
+-- 자식 서비스 discovery: <prefix>-workspace → <prefix>-fe, <prefix>-be, <prefix>-container
+local function discover_siblings(workspace_name, workspace_path)
+  local prefix = workspace_name:gsub('-workspace$', '')
+  local parent = workspace_path:gsub('/[^/]+$', '')
+  local siblings = {}
+  for _, role in ipairs({ 'fe', 'be', 'container', 'scanner', 'extension' }) do
+    local candidate = parent .. '/' .. prefix .. '-' .. role
+    if wezterm.glob(prefix .. '-' .. role, parent)[1] then
+      table.insert(siblings, { role = role, path = candidate })
+    end
+  end
+  return siblings
+end
+
+for i, ws in ipairs(workspaces) do
+  if i <= 9 then
+    table.insert(config.keys, {
+      key = tostring(i),
+      mods = 'CTRL|SHIFT|ALT',
+      action = wezterm.action_callback(function(window, current_pane)
+        local mux_win = window:mux_window()
+        local tab, ws_pane = mux_win:spawn_tab {
+          cwd = ws.path,
+          args = { 'cmd.exe', '/k', 'claude', '--continue' },
+        }
+        tab:set_title('🤖 ' .. ws.name)
+
+        -- sibling 서비스 패널 추가 (cd 만 — yarn/gradle 자동 실행 X, 사용자가 선택)
+        local siblings = discover_siblings(ws.name, ws.path)
+        local current = ws_pane
+        for j, sib in ipairs(siblings) do
+          if j > 3 then break end -- 최대 3개 sibling
+          current = current:split {
+            direction = (j == 1) and 'Right' or 'Bottom',
+            cwd = sib.path,
+            args = { 'cmd.exe', '/k' },
+          }
+        end
+      end),
     })
   end
 end

@@ -88,19 +88,45 @@ wezterm
 
 ### config 가 제공하는 기능
 
-| 기능 | 단축키 / 동작 |
+### 키바인딩 표 (Ctrl+Shift 베이스)
+
+**패널 / Tab 조작**:
+
+| 기능 | 단축키 |
 |---|---|
-| 패널 수직 분할 | `Ctrl+Shift+D` |
-| 패널 수평 분할 | `Ctrl+Shift+S` |
+| 패널 수직 분할 (좌우) | `Ctrl+Shift+D` |
+| 패널 수평 분할 (상하) | `Ctrl+Shift+S` |
 | 패널 사이 이동 | `Ctrl+Shift+←↑→↓` |
 | 패널 크기 조정 | `Alt+←↑→↓` |
 | 패널 닫기 | `Ctrl+Shift+W` |
-| dev-workspace tab 추가 | `Ctrl+Shift+1` |
-| cir-cti-workspace tab 추가 | `Ctrl+Shift+2` |
+| 새 tab (현재 패널 cwd) | `Ctrl+Shift+T` |
+| Tab 이동 | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| **Tab 이름 변경** | `Ctrl+Shift+R` (또는 default `Ctrl+Shift+,`) |
 | Launcher (workspace 메뉴) | `Ctrl+Shift+L` |
 | Command palette | `Ctrl+Shift+P` |
-| **Agent attention 알림** | bell 울리면 Windows toast notification 자동 + 비활성 tab 에 🔔 표시 (cmux 의 notification ring 흉내) |
-| **Agent-aware tab title** | `🤖 <repo-name>` 형식 — Claude 세션 자동 인식 |
+
+**Workspace tab 단축 spawn** (자동 cd + `claude --continue`):
+
+| 단축키 | 동작 |
+|---|---|
+| `Ctrl+Shift+1` | 1번째 discovered workspace (= dev-workspace) tab |
+| `Ctrl+Shift+2` | 2번째 (e.g., cir-cti-workspace) |
+| `Ctrl+Shift+3..9` | 3-9번째 (있는 만큼) |
+| `Ctrl+Shift+Alt+1..9` | 위 + sibling 서비스 패널 자동 split (cir-cti-fe / cir-cti-be 등 cwd 만 — yarn/gradle 자동 실행 X) |
+
+**Preset tab layout**:
+
+| 단축키 | Tab 내용 |
+|---|---|
+| `Ctrl+Shift+0` | 🔭 **Monitor** — 모든 workspace claude 패널 grid (최대 4 = 2x2) — Agent View 로 각 workspace subagent 모니터링 |
+| `Ctrl+Shift+/` | 🔍 **Search** — `claude` + `codex` 좌우 분할 (검색/리서치/cross-model 비교) |
+
+**자동 알림**:
+
+| 동작 | 결과 |
+|---|---|
+| Pane bell (claude 가 input 대기 등) | Windows toast notification + 비활성 tab title 에 🔔 표시 |
+| Tab title | 사용자 명시 (Ctrl+Shift+R) 우선 / 아니면 `🤖 <cwd-마지막-dir>` 자동 |
 
 ### cmux 와 비교 — Windows 에서 70% 재현
 

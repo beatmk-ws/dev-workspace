@@ -385,27 +385,19 @@ end
 wezterm.log_info('Workspace discovery: ' .. discover_summary())
 
 -- ========== Startup ==========
--- 모델 (우선순위):
+-- 모델:
 -- 1) mux 가 살아있고 windows 가 있으면 그것에 attach (사용자가 만든 layout 복원)
--- 2) resurrect plugin 의 disk-saved state 가 있으면 자동 복원 (PC 재시작 후 layout 복원)
--- 3) 어느 것도 없으면 plain shell 1 pane at WORKSPACE_ROOTS[1] (fresh first boot)
+-- 2) fresh mux = plain shell at WORKSPACE_ROOTS[1]
+--
+-- 주의: resurrect plugin 의 auto-restore (resurrect_on_gui_startup) 는 multiple
+-- window spawn 부작용이 있어 비활성. layout 복원은 Ctrl+Alt+R 로 수동 트리거.
 wezterm.on('gui-startup', function(cmd)
   local mux_windows = wezterm.mux.all_windows()
   if mux_windows and #mux_windows > 0 then
     return  -- existing mux, attach
   end
 
-  -- 시도: resurrect 자동 복원
-  if ok_resurrect and resurrect.state_manager.resurrect_on_gui_startup then
-    local pcall_ok = pcall(resurrect.state_manager.resurrect_on_gui_startup, cmd)
-    if pcall_ok then
-      -- resurrect 가 layout 복원 시도 — 빈 mux 면 spawn 한 게 있을 것. 더 안 함.
-      local after = wezterm.mux.all_windows()
-      if after and #after > 0 then return end
-    end
-  end
-
-  -- fallback: plain shell at dev parent dir
+  -- fresh mux: plain shell at dev parent dir
   wezterm.mux.spawn_window {
     cwd = WORKSPACE_ROOTS[1],
     args = { 'cmd.exe', '/k' },

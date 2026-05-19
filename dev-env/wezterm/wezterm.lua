@@ -21,16 +21,22 @@ local wezterm = require 'wezterm'
 local config = wezterm.config_builder()
 local act = wezterm.action
 
--- ========== resurrect.wezterm plugin — layout disk persistence ==========
--- 자동 install (첫 wezterm 실행 시 plugin auto-clone). 이후 layout (tab/pane/cwd)
--- 을 disk 에 저장 → 다음 실행 시 복원 (PC 재시작 후에도 유지).
+-- ========== resurrect.wezterm plugin — 비활성 (Windows 호환성 issue) ==========
+-- 이 plugin (내부 namespace dev.wezterm) 은 init 시 '명령 구문이 올바르지 않습니다'
+-- × 3 cmd 에러 발생 (Windows 호환성 문제). 기능 자체 검증 못 한 상태라 일단 비활성.
 --
--- Process state (claude 의 메모리, gradle/yarn) 은 복원 X — 그건 어떤 multiplexer
--- 도 못 함. claude 만 --continue 로 conv-id 자동 부활.
-local ok_resurrect, resurrect = pcall(wezterm.plugin.require, 'https://github.com/MLFlexer/resurrect.wezterm')
-if ok_resurrect then
-  resurrect.state_manager.periodic_save() -- 디폴트 5분 간격 auto-save
-end
+-- 영향:
+--   - 자동 layout disk 저장 X
+--   - Ctrl+Alt+S / Ctrl+Alt+R 단축키 동작 X (handler 가 no-op)
+--   - GUI 종료 후 재실행 = mux daemon 살아있으면 layout 보존 (정상)
+--   - PC 재시작 시 = layout 잃음. Ctrl+Shift+1..9 로 즉시 재구성 (1-2초)
+--
+-- 추후 검토 옵션:
+--   - 다른 plugin (smol.wezterm 등)
+--   - Native Lua 로 직접 구현
+--   - plugin issue tracking
+local ok_resurrect = false
+local resurrect = nil
 
 -- ========== 사용자 환경 (필요 시 수정) ==========
 local WORKSPACE_ROOTS = {

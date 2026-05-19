@@ -40,21 +40,23 @@ local resurrect = nil
 
 -- ========== 사용자 매핑 (직접 편집) ==========
 -- WORKSPACES — 즐겨찾는 프로젝트를 N번 슬롯에 explicit 매핑.
--- 순서가 곧 단축키 — [1] = Ctrl+Shift+1, [2] = Ctrl+Shift+2, ...
+-- 각 entry 의 `key` 가 단축키 — Ctrl+Shift+<key> / Ctrl+Shift+Alt+<key>.
 -- 추가/삭제/순서변경 시 wezterm 재시작만 하면 launcher + 단축키 자동 반영.
 --
--- 각 entry 의 siblings 는 그 workspace 의 "Ctrl+Shift+Alt+N" 자동 split 패널 대상.
+-- 각 entry 의 siblings 는 그 workspace 의 "Ctrl+Shift+Alt+<key>" 자동 split 패널 대상.
 -- 자유 경로 — `<prefix>-<role>` 컨벤션 불필요. cir-forensic-ai-dashboard 처럼
 -- 다른 이름 prefix 도 OK.
 local WORKSPACES = {
-  -- [1] Ctrl+Shift+1 — dev-workspace (meta repo)
+  -- Ctrl+Shift+1 — dev-workspace (meta repo)
   {
+    key = '1',
     name = 'dev-workspace',
     path = 'c:/Users/erako/Documents/dev/dev-workspace',
     siblings = {}, -- 메타 repo 라 서비스 형제 없음
   },
-  -- [2] Ctrl+Shift+2 — cir-cti-workspace (CTI 플랫폼)
+  -- Ctrl+Shift+2 — cir-cti-workspace (CTI 플랫폼)
   {
+    key = '2',
     name = 'cir-cti-workspace',
     path = 'c:/Users/erako/Documents/dev/cir-cti-workspace',
     siblings = {
@@ -64,8 +66,9 @@ local WORKSPACES = {
   },
   -- 추가 예시 (주석 해제 + 경로 수정):
   --
-  -- [3] cir-forensic — 형제 명명이 다른 케이스 (cir-forensic-ai-*)
+  -- Ctrl+Shift+3 — cir-forensic (형제 명명이 다른 케이스)
   -- {
+  --   key = '3',
   --   name = 'cir-forensic-workspace',
   --   path = 'c:/Users/erako/Documents/dev/cir-forensic-workspace',
   --   siblings = {
@@ -75,8 +78,9 @@ local WORKSPACES = {
   --   },
   -- },
   --
-  -- [4] cir-pentest — 형제가 더 많은 케이스
+  -- Ctrl+Shift+4 — cir-pentest (형제 더 많음)
   -- {
+  --   key = '4',
   --   name = 'cir-pentest-workspace',
   --   path = 'c:/Users/erako/Documents/dev/cir-pentest-workspace',
   --   siblings = {
@@ -347,17 +351,17 @@ local function switch_or_create_workspace(ws, with_siblings)
   end)
 end
 
-for i, ws in ipairs(workspaces) do
-  if i <= 9 then
-    -- Ctrl+Shift+N: workspace 단독 master pane
+for _, ws in ipairs(workspaces) do
+  if ws.key then
+    -- Ctrl+Shift+<key>: workspace 단독 master pane
     table.insert(config.keys, {
-      key = tostring(i),
+      key = ws.key,
       mods = 'CTRL|SHIFT',
       action = switch_or_create_workspace(ws, false),
     })
-    -- Ctrl+Shift+Alt+N: workspace + sibling 서비스 패널 자동 split
+    -- Ctrl+Shift+Alt+<key>: workspace + sibling 서비스 패널 자동 split
     table.insert(config.keys, {
-      key = tostring(i),
+      key = ws.key,
       mods = 'CTRL|SHIFT|ALT',
       action = switch_or_create_workspace(ws, true),
     })
@@ -441,8 +445,9 @@ local function discover_summary()
     return 'NONE — WORKSPACES list 가 비어있음. wezterm.lua 상단에서 매핑 추가 필요.'
   end
   local parts = {}
-  for i, ws in ipairs(workspaces) do
-    table.insert(parts, '[' .. i .. '] ' .. ws.name .. ' → ' .. ws.path .. ' (siblings: ' .. #(ws.siblings or {}) .. ')')
+  for _, ws in ipairs(workspaces) do
+    local k = ws.key or '?'
+    table.insert(parts, '[Ctrl+Shift+' .. k .. '] ' .. ws.name .. ' → ' .. ws.path .. ' (siblings: ' .. #(ws.siblings or {}) .. ')')
   end
   return table.concat(parts, '\n')
 end

@@ -40,13 +40,21 @@ local WORKSPACE_ROOTS = {
 local WORKSPACE_GLOB = '*-workspace' -- 이 패턴으로 끝나는 디렉토리만 workspace 로 인식
 
 -- ========== Workspace discovery ==========
+-- 존재하지 않는 root 가 있어도 pcall 로 silent skip — "명령 구문이 올바르지 않습니다"
+-- 같은 cmd 노이즈 방지.
+local function safe_glob(pattern, root)
+  local ok, result = pcall(wezterm.glob, pattern, root)
+  if not ok or type(result) ~= 'table' then
+    return {}
+  end
+  return result
+end
+
 local function discover_workspaces()
   local found = {}
   local seen = {}
   for _, root in ipairs(WORKSPACE_ROOTS) do
-    for _, dir in ipairs(wezterm.glob(WORKSPACE_GLOB, root)) do
-      -- wezterm.glob returns paths relative to the root or absolute depending on input
-      -- Normalize: ensure absolute path with forward slash
+    for _, dir in ipairs(safe_glob(WORKSPACE_GLOB, root)) do
       local abs = dir
       if not abs:match('^[a-zA-Z]:') then
         abs = root .. '/' .. dir
@@ -363,7 +371,7 @@ function discover_siblings(workspace_name, workspace_path)
   local parent = workspace_path:gsub('/[^/]+$', '')
   local siblings = {}
   for _, role in ipairs({ 'fe', 'be', 'container', 'scanner', 'extension', 'dashboard' }) do
-    if wezterm.glob(prefix .. '-' .. role, parent)[1] then
+    if safe_glob(prefix .. '-' .. role, parent)[1] then
       table.insert(siblings, { role = role, path = parent .. '/' .. prefix .. '-' .. role })
     end
   end

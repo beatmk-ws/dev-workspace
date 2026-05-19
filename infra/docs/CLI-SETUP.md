@@ -189,6 +189,71 @@ wt new-tab --title "dev-workspace" -d "c:\Users\erako\Documents\dev\dev-workspac
 
 → `Ctrl+Shift+C` 누르면 현재 패널 옆에 cir-cti-workspace 패널 자동 추가.
 
+## 3.5. Mux daemon — layout + 백그라운드 process 자동 복원
+
+WezTerm 의 **multiplexer (mux) server** 는 panes/tabs/process 상태를 메모리에 보관하는 백그라운드 daemon. GUI 창을 닫아도 mux 는 살아있어서 다음 `wezterm` 실행 시 같은 layout + 같은 process 그대로 attach.
+
+### 모델
+
+```
+wezterm-mux-server (백그라운드)
+  ├─ window 1
+  │   ├─ tab 1 (dev-workspace pane: claude --continue, conv-id=abc)
+  │   ├─ tab 2 (cir-cti-workspace pane: claude --continue, conv-id=def)
+  │   │         + split (cir-cti-be: ./gradlew bootRun ← 실행 중)
+  │   └─ tab 3 (cir-cti-fe pane: npm run dev ← 실행 중)
+  │
+  ├─ window 2 (사용자가 분리한 별도 창)
+  │   └─ tab 1 (cir-forensic: claude --continue)
+  │
+  └─ ...
+```
+
+GUI 종료 (X 버튼) → mux 만 살아있음 → 다음 `wezterm` 실행 → 같은 모든 것 보임.
+
+### 활성화 — 이 repo 의 wezterm.lua 가 이미 처리
+
+```lua
+config.unix_domains = { { name = 'main' } }
+config.default_domain = 'main'
+```
+
+(Windows 에서도 'unix_domains' 라는 이름이지만 named pipe 사용)
+
+### Workflow
+
+1. **첫 실행**: `wezterm` → mux 'main' 자동 spawn + dev-workspace 1 pane 자동 (`claude -c`) + toast 알림
+2. **자유롭게 layout 구성**: `Ctrl+Shift+D/S` 로 split, `Ctrl+Shift+T` 로 새 tab, `Ctrl+Shift+1..N` 으로 workspace, launcher (`Ctrl+Shift+L`) 로 ad-hoc
+3. **사용자가 GUI 닫음**: mux 는 살아있음. 모든 process (claude, gradle, npm 등) 계속 실행
+4. **나중에 `wezterm` 다시 실행**: mux 'main' 에 자동 attach. 같은 layout + process. claude 세션 그대로 (`--continue` 가 같은 conv-id 라 동일 메시지 흐름).
+
+### 한계 + 대처
+
+| 한계 | 대처 |
+|---|---|
+| OS 재부팅 시 mux 종료 | Task Scheduler 로 부팅 시 `wezterm-mux-server` 자동 실행 (아래) |
+| 의도치 않은 mux 종료 (task manager 등) | `wezterm cli list` 로 상태 확인 |
+| mux process 가 점유한 메모리 | `wezterm cli kill --pane-id N` 로 특정 pane 만 정리 |
+
+### OS 재부팅 후 자동 시작 (선택)
+
+```powershell
+# Task Scheduler 등록 — 부팅 시 mux daemon 자동
+$Action = New-ScheduledTaskAction -Execute "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\wez.wezterm_Microsoft.Winget.Source_8wekyb3d8bbwe\wezterm-mux-server.exe" -Argument "--daemonize"
+$Trigger = New-ScheduledTaskTrigger -AtLogon
+$Principal = New-ScheduledTaskPrincipal -UserId "$env:USERNAME" -LogonType Interactive -RunLevel Limited
+Register-ScheduledTask -TaskName "WezTerm Mux" -Action $Action -Trigger $Trigger -Principal $Principal
+```
+
+이후 부팅 시 mux 가 자동 띄워지나 panes 는 fresh — 사용자가 처음 한 번 layout 만들면 그 다음부터 영구. (단 mux 죽으면 panes 도 사라지므로 부팅 마다 layout 재구성 필요)
+
+### Layout 영구화 (future) — workspace state save/restore
+
+WezTerm 가 native 로 "session state to disk" 기능은 아직 limited. 현재로선:
+- Mux 살아있는 동안 = 영구
+- Mux 죽으면 = layout 잃음
+- **Workaround**: 자주 쓰는 layout 을 `gui-startup` 이벤트에서 자동 구성 (이 repo 의 wezterm.lua 의 startup 로직 참고 — 첫 mux 생성 시에만 발동, 이후는 mux 가 보존)
+
 ## 4. Agent View (CLI 내장 dashboard)
 
 각 Claude Code 세션의 **내장 TUI sidebar**. multi-pane 의 대안이 아니라 보완.
@@ -233,3 +298,23 @@ WezTerm (1-실행 `wezterm`)
 - VSCode 가 채팅 UI 더 풍부 (markdown rendering, file links 클릭)
 - CLI 가 sub-agent / dashboard 단축키 더 빠름
 - 두 곳의 변경은 git 으로만 동기화 (file system 공유)
+
+## 7. TUI markdown rendering 한계
+
+Claude Code CLI 는 markdown 을 **raw text + 기본 ANSI** 로 출력. bold / code block 정도는 색상 처리되지만 heading / list 의 구조적 rendering 은 없음. wezterm 같은 terminal emulator 는 text 만 렌더링, markdown parser 없음.
+
+### 가능한 옵션
+
+| 방법 | 가능성 | 비고 |
+|---|---|---|
+| Claude Code 의 markdown flag | ❌ 미존재 | — |
+| `glow` / `mdcat` 로 pipe | ❌ interactive 세션 불가 | one-shot output 만 |
+| Font 개선 (Nerd Font) | ✅ 부분 | 구조 X, 시각 ↑ |
+| Wave Terminal (block-based) | ⚠ 큰 shift | 자체 AI 와 conflict |
+| **VSCode extension 으로 점프** | ✅ 가장 실용 | 같은 jsonl 세션 공유 — 양쪽에서 `--continue` 하면 같은 conv 표시 |
+
+### 권장 — 작업 종류별 분리
+
+- **명령 heavy / 빠른 Q&A** → CLI (WezTerm + claude -c)
+- **읽기 heavy / 긴 설명 / 표 검토** → VSCode extension picker 로 동일 conv 선택해 잠깐 점프
+- 양쪽 변경은 **file system 공유** 라 별도 sync 불필요. 단 한 conv 를 양쪽에서 동시 입력하면 race condition 가능 — 한 쪽씩 사용 권장.

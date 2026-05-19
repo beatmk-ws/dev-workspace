@@ -57,6 +57,27 @@ end
 
 local workspaces = discover_workspaces()
 
+-- ========== Mux server (백그라운드 daemon — GUI 닫혀도 panes/processes 유지) ==========
+-- 모델: wezterm-mux-server 가 백그라운드에서 모든 pane/process 상태 보관.
+-- GUI 는 mux 에 connect/disconnect 만. GUI 종료해도 claude --continue 세션 +
+-- ./gradlew bootRun 같은 daemon 다 살아있음. 다음 wezterm 실행이 그 mux 에
+-- 재attach → 같은 layout, 같은 process 그대로 보임.
+--
+-- 주의:
+--   - OS 재부팅 시 mux 도 종료. 재부팅 후 첫 wezterm = fresh mux (panes 없음)
+--   - mux 를 system service 로 띄우려면 Task Scheduler 활용 (별도 셋업)
+--   - mux 강제 종료: `wezterm cli kill --pane-id 0` 또는 task manager
+config.unix_domains = {
+  { name = 'main' },
+}
+config.default_domain = 'main'
+
+-- ========== Default 명령 (새 pane/tab 의 기본) ==========
+-- Workspace 단축키 (Ctrl+Shift+1..N) 는 explicit cwd/args 로 override.
+-- 일반 split / new tab 은 현재 pane 의 cwd inherit + 이 default_prog 실행.
+config.default_prog = { 'cmd.exe', '/k', 'claude', '--continue' }
+config.default_cwd = 'c:/Users/erako/Documents/dev/dev-workspace'
+
 -- ========== Appearance ==========
 config.font = wezterm.font 'Cascadia Code'
 config.font_size = 11.0
@@ -143,7 +164,8 @@ for i, ws in ipairs(workspaces) do
   end
 end
 
--- ========== Diagnostic — 시작 시 발견된 workspace 목록 toast + log ==========
+-- ========== Diagnostic — log 에 발견된 workspace 기록 ==========
+-- 보기: wezterm -- show-log (검색: "Workspace discovery")
 local function discover_summary()
   if #workspaces == 0 then
     return 'NONE — WORKSPACE_ROOTS check 필요'
@@ -154,43 +176,42 @@ local function discover_summary()
   end
   return table.concat(parts, '\n')
 end
-
--- wezterm log (보기: wezterm.log 또는 wezterm -- show-log)
 wezterm.log_info('Workspace discovery: ' .. discover_summary())
 
 -- ========== Startup ==========
--- 1개 워크스페이스만 있으면 단독, 2개 이상이면 첫 두 개 좌우 분할.
--- 사용자가 원하면 Ctrl+Shift+L 로 추가 workspace launch.
+-- 첫 mux 생성 시 (panes 없을 때) 만 dev-workspace 1 pane 생성. 이후는 mux 가
+-- 이전 상태 (사용자가 직접 만든 split/tab + 실행 중 process) 그대로 보존.
+-- 사용자는 자유롭게 split (Ctrl+Shift+D/S), 새 tab (Ctrl+Shift+T), workspace 추가
+-- (Ctrl+Shift+1..N) — 그 layout 이 GUI 종료 후 재시작 시 그대로 복원.
 wezterm.on('gui-startup', function(cmd)
+  -- mux 가 이미 살아있고 windows 가 있으면 그것에 attach (아무것도 안 함)
+  local mux_windows = wezterm.mux.all_windows()
+  if mux_windows and #mux_windows > 0 then
+    return
+  end
+
+  -- mux 가 비어있을 때만 초기 pane 1개 생성 (dev-workspace 메타)
   if #workspaces == 0 then
-    -- workspace 미발견 — 사용자에게 알림 + 빈 shell 만
-    local _, _, window = wezterm.mux.spawn_window {
+    wezterm.mux.spawn_window {
       cwd = WORKSPACE_ROOTS[1],
-      args = { 'cmd.exe', '/k', 'echo No workspace discovered under ' .. WORKSPACE_ROOTS[1] .. ' (looking for ' .. WORKSPACE_GLOB .. ')' },
+      args = { 'cmd.exe', '/k', 'echo No workspace discovered. WORKSPACE_ROOTS check 필요. & echo Pattern: ' .. WORKSPACE_GLOB },
     }
     return
   end
 
-  local first = workspaces[1]
-  local _, left_pane, window = wezterm.mux.spawn_window {
-    cwd = first.path,
+  local _, _, window = wezterm.mux.spawn_window {
+    cwd = workspaces[1].path,
     args = { 'cmd.exe', '/k', 'claude', '--continue' },
   }
 
-  -- toast on first GUI window — 발견된 workspace 명시
-  window:gui_window():toast_notification(
-    'WezTerm — ' .. #workspaces .. ' workspaces found',
-    discover_summary(),
-    nil,
-    6000
-  )
-
-  if workspaces[2] then
-    left_pane:split {
-      direction = 'Right',
-      cwd = workspaces[2].path,
-      args = { 'cmd.exe', '/k', 'claude', '--continue' },
-    }
+  -- 첫 spawn 시에만 toast — mux 첫 생성 시 discovery 결과 알림
+  if window then
+    window:gui_window():toast_notification(
+      'WezTerm — mux ready (' .. #workspaces .. ' workspaces)',
+      discover_summary() .. '\n\nCtrl+Shift+L: launcher / 1..N: workspace tabs',
+      nil,
+      8000
+    )
   end
 end)
 

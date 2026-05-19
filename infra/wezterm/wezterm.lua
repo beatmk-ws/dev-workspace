@@ -185,25 +185,78 @@ config.keys = {
     end),
   }},
 
-  -- Launcher + Command palette
-  { key = 'l', mods = 'CTRL|SHIFT', action = act.ShowLauncher },
+  -- Launcher — 우리 launch_menu + workspaces 만 (default actions 노이즈 제거)
+  { key = 'l', mods = 'CTRL|SHIFT', action = act.ShowLauncherArgs {
+    flags = 'FUZZY|LAUNCH_MENU_ITEMS|WORKSPACES',
+    title = '🚀 Launcher (Workspaces + Custom)',
+  }},
+  -- Command palette (모든 wezterm action — search 가능)
   { key = 'p', mods = 'CTRL|SHIFT', action = act.ActivateCommandPalette },
 }
 
--- Workspace shortcuts: Ctrl+Shift+1 → 첫 번째 discovered (=dev-workspace), 2, 3, ..., 9
+-- Workspace 단축키: Ctrl+Shift+1..9 → WezTerm Workspace 격리 환경 진입
+-- 1번 = dev-workspace, 2번 = cir-cti-workspace, ... (discover 순서 기반, dev-workspace 항상 1)
+-- 동작:
+--   - 해당 workspace 가 이미 존재하면 switch (기존 tabs/panes 그대로)
+--   - 없으면 새로 생성 + 첫 pane 에 master claude --continue
+local function switch_or_create_workspace(ws, with_siblings)
+  return wezterm.action_callback(function(window, pane)
+    local existing = wezterm.mux.get_workspace_names() or {}
+    local exists = false
+    for _, n in ipairs(existing) do if n == ws.name then exists = true end end
+
+    if not exists then
+      -- 신규 생성 — 그 workspace 에 master claude pane spawn
+      local _, ws_pane, _ = wezterm.mux.spawn_window {
+        workspace = ws.name,
+        cwd = ws.path,
+        args = { 'cmd.exe', '/k', 'claude', '--continue' },
+      }
+      if with_siblings and ws_pane then
+        local siblings = discover_siblings(ws.name, ws.path)
+        local current = ws_pane
+        for j, sib in ipairs(siblings) do
+          if j > 3 then break end -- 최대 3 sibling
+          current = current:split {
+            direction = (j == 1) and 'Right' or 'Bottom',
+            cwd = sib.path,
+            args = { 'cmd.exe', '/k' },
+          }
+        end
+      end
+    end
+
+    -- 항상 switch (생성 직후 또는 이미 존재했던 경우)
+    window:perform_action(act.SwitchToWorkspace { name = ws.name }, pane)
+  end)
+end
+
 for i, ws in ipairs(workspaces) do
   if i <= 9 then
+    -- Ctrl+Shift+N: workspace 단독 master pane
     table.insert(config.keys, {
       key = tostring(i),
       mods = 'CTRL|SHIFT',
-      action = act.SpawnCommandInNewTab {
-        label = ws.name,
-        cwd = ws.path,
-        args = { 'cmd.exe', '/k', 'claude', '--continue' },
-      },
+      action = switch_or_create_workspace(ws, false),
+    })
+    -- Ctrl+Shift+Alt+N: workspace + sibling 서비스 패널 자동 split
+    table.insert(config.keys, {
+      key = tostring(i),
+      mods = 'CTRL|SHIFT|ALT',
+      action = switch_or_create_workspace(ws, true),
     })
   end
 end
+
+-- Workspace picker (Ctrl+Shift+Space) — 이미 wezterm default 이나 명시
+table.insert(config.keys, {
+  key = ' ',
+  mods = 'CTRL|SHIFT',
+  action = act.ShowLauncherArgs {
+    flags = 'FUZZY|WORKSPACES',
+    title = '🔀 Switch Workspace',
+  },
+})
 
 -- (Tab rename 은 위 config.keys 의 Ctrl+Shift+E 로 정의됨)
 
@@ -259,49 +312,17 @@ table.insert(config.keys, {
   end),
 })
 
--- ========== Preset 3: workspace + sibling services (Ctrl+Shift+Alt+1..9) ==========
--- 워크스페이스 + 자식 서비스 (FE/BE) 패널 자동 구성. tab title = workspace name.
--- 자식 서비스 discovery: <prefix>-workspace → <prefix>-fe, <prefix>-be, <prefix>-container
-local function discover_siblings(workspace_name, workspace_path)
+-- discover_siblings 는 위 switch_or_create_workspace 에서 사용
+function discover_siblings(workspace_name, workspace_path)
   local prefix = workspace_name:gsub('-workspace$', '')
   local parent = workspace_path:gsub('/[^/]+$', '')
   local siblings = {}
-  for _, role in ipairs({ 'fe', 'be', 'container', 'scanner', 'extension' }) do
-    local candidate = parent .. '/' .. prefix .. '-' .. role
+  for _, role in ipairs({ 'fe', 'be', 'container', 'scanner', 'extension', 'dashboard' }) do
     if wezterm.glob(prefix .. '-' .. role, parent)[1] then
-      table.insert(siblings, { role = role, path = candidate })
+      table.insert(siblings, { role = role, path = parent .. '/' .. prefix .. '-' .. role })
     end
   end
   return siblings
-end
-
-for i, ws in ipairs(workspaces) do
-  if i <= 9 then
-    table.insert(config.keys, {
-      key = tostring(i),
-      mods = 'CTRL|SHIFT|ALT',
-      action = wezterm.action_callback(function(window, current_pane)
-        local mux_win = window:mux_window()
-        local tab, ws_pane = mux_win:spawn_tab {
-          cwd = ws.path,
-          args = { 'cmd.exe', '/k', 'claude', '--continue' },
-        }
-        tab:set_title('🤖 ' .. ws.name)
-
-        -- sibling 서비스 패널 추가 (cd 만 — yarn/gradle 자동 실행 X, 사용자가 선택)
-        local siblings = discover_siblings(ws.name, ws.path)
-        local current = ws_pane
-        for j, sib in ipairs(siblings) do
-          if j > 3 then break end -- 최대 3개 sibling
-          current = current:split {
-            direction = (j == 1) and 'Right' or 'Bottom',
-            cwd = sib.path,
-            args = { 'cmd.exe', '/k' },
-          }
-        end
-      end),
-    })
-  end
 end
 
 -- ========== Diagnostic — log 에 발견된 workspace 기록 ==========

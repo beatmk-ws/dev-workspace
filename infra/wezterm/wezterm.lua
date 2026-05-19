@@ -145,8 +145,20 @@ end
 -- WezTerm default 유지 (override X): Ctrl+Shift+R = Reload Config (config 갱신 시 유용)
 config.keys = {
   -- 패널 분할 / 이동 / 닫기
+  -- 일반 (Ctrl+Shift+D/S): plain shell — 현재 pane 의 cwd 상속, plain cmd
   { key = 'd', mods = 'CTRL|SHIFT', action = act.SplitHorizontal { domain = 'CurrentPaneDomain' } },
   { key = 's', mods = 'CTRL|SHIFT', action = act.SplitVertical   { domain = 'CurrentPaneDomain' } },
+  -- claude variant (Ctrl+Shift+Alt+D/S): cwd 상속 + claude --continue 자동
+  -- 주의: 현재 pane 이 이미 claude --continue 면 같은 conv-id race condition 위험.
+  -- 보통 plain shell pane 에서 cd 한 후 claude split 하는 패턴 권장.
+  { key = 'd', mods = 'CTRL|SHIFT|ALT', action = act.SplitHorizontal {
+    domain = 'CurrentPaneDomain',
+    args = { 'cmd.exe', '/k', 'claude', '--continue' },
+  } },
+  { key = 's', mods = 'CTRL|SHIFT|ALT', action = act.SplitVertical {
+    domain = 'CurrentPaneDomain',
+    args = { 'cmd.exe', '/k', 'claude', '--continue' },
+  } },
   { key = 'LeftArrow',  mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Left' },
   { key = 'RightArrow', mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Right' },
   { key = 'UpArrow',    mods = 'CTRL|SHIFT', action = act.ActivatePaneDirection 'Up' },
@@ -307,31 +319,21 @@ end
 wezterm.log_info('Workspace discovery: ' .. discover_summary())
 
 -- ========== Startup ==========
--- 첫 mux 생성 시 (panes 없을 때) 만 dev-workspace 1 pane 생성. 이후는 mux 가
--- 이전 상태 (사용자가 직접 만든 split/tab + 실행 중 process) 그대로 보존.
--- 사용자는 자유롭게 split (Ctrl+Shift+D/S), 새 tab (Ctrl+Shift+T), workspace 추가
--- (Ctrl+Shift+1..N) — 그 layout 이 GUI 종료 후 재시작 시 그대로 복원.
+-- 모델:
+-- 1) mux 가 살아있고 windows 가 있으면 그것에 attach (사용자가 만든 layout 복원)
+-- 2) fresh mux (mux 처음 띄움) = plain shell 1 pane at WORKSPACE_ROOTS[1]
+--    claude 자동 실행 X — 사용자가 단축키 (Ctrl+Shift+1..N) 로 명시 실행
 wezterm.on('gui-startup', function(cmd)
-  -- mux 가 이미 살아있고 windows 가 있으면 그것에 attach (아무것도 안 함)
   local mux_windows = wezterm.mux.all_windows()
   if mux_windows and #mux_windows > 0 then
-    return
+    return  -- existing mux, attach
   end
 
-  -- mux 가 비어있을 때만 초기 pane 1개 생성 (dev-workspace 메타)
-  if #workspaces == 0 then
-    wezterm.mux.spawn_window {
-      cwd = WORKSPACE_ROOTS[1],
-      args = { 'cmd.exe', '/k', 'echo No workspace discovered. WORKSPACE_ROOTS check 필요. & echo Pattern: ' .. WORKSPACE_GLOB },
-    }
-    return
-  end
-
+  -- fresh mux: plain shell at dev parent dir
   wezterm.mux.spawn_window {
-    cwd = workspaces[1].path,
-    args = { 'cmd.exe', '/k', 'claude', '--continue' },
+    cwd = WORKSPACE_ROOTS[1],
+    args = { 'cmd.exe', '/k' },
   }
-  -- (debug toast 제거됨 — log_info 만 남김)
 end)
 
 -- ========== Misc ==========

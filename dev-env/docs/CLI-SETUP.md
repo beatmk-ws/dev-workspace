@@ -51,7 +51,7 @@ winget install wez.wezterm
 # 또는 https://wezfurlong.org/wezterm/install/windows.html 에서 직접
 ```
 
-### config 적용 — 이 repo 의 `infra/wezterm/wezterm.lua` 사용
+### config 적용 — 이 repo 의 `dev-env/wezterm/wezterm.lua` 사용
 
 3 가지 방법 중 택 1:
 
@@ -61,13 +61,13 @@ winget install wez.wezterm
 # PowerShell 관리자 모드 (symbolic link 권한 필요)
 New-Item -ItemType SymbolicLink `
   -Path "$env:USERPROFILE\.wezterm.lua" `
-  -Target "c:\Users\erako\Documents\dev\dev-workspace\infra\wezterm\wezterm.lua"
+  -Target "c:\Users\erako\Documents\dev\dev-workspace\dev-env\wezterm\wezterm.lua"
 ```
 
 **2) 직접 복사**:
 
 ```powershell
-Copy-Item c:\Users\erako\Documents\dev\dev-workspace\infra\wezterm\wezterm.lua `
+Copy-Item c:\Users\erako\Documents\dev\dev-workspace\dev-env\wezterm\wezterm.lua `
           -Destination $env:USERPROFILE\.wezterm.lua
 ```
 
@@ -75,7 +75,7 @@ Copy-Item c:\Users\erako\Documents\dev\dev-workspace\infra\wezterm\wezterm.lua `
 
 `$env:USERPROFILE\.wezterm.lua` 에 단 1줄:
 ```lua
-return dofile('c:/Users/erako/Documents/dev/dev-workspace/infra/wezterm/wezterm.lua')
+return dofile('c:/Users/erako/Documents/dev/dev-workspace/dev-env/wezterm/wezterm.lua')
 ```
 
 ### 실행
@@ -121,12 +121,20 @@ wezterm
 | `Ctrl+Shift+0` | 🔭 **Monitor** — 모든 workspace claude 패널 grid (최대 4 = 2x2) — Agent View 로 각 workspace subagent 모니터링 |
 | `Ctrl+Shift+/` | 🔍 **Search** — `claude` + `codex` 좌우 분할 (검색/리서치/cross-model 비교) |
 
+**Layout persistence (resurrect plugin)**:
+
+| 단축키 | 동작 |
+|---|---|
+| `Ctrl+Alt+S` | 현재 workspace layout disk 즉시 save (checkpoint) |
+| `Ctrl+Alt+R` | 저장된 state fuzzy picker → 복원 |
+| (자동) | 5분마다 auto-save + GUI 시작 시 최근 state 자동 restore |
+
 **자동 알림**:
 
 | 동작 | 결과 |
 |---|---|
 | Pane bell (claude 가 input 대기 등) | Windows toast notification + 비활성 tab title 에 🔔 표시 |
-| Tab title | 사용자 명시 (Ctrl+Shift+R) 우선 / 아니면 `🤖 <cwd-마지막-dir>` 자동 |
+| Tab title | 사용자 명시 (`Ctrl+Shift+E`) 우선 / 아니면 `🤖 <cwd-마지막-dir>` 자동 |
 
 ### cmux 와 비교 — Windows 에서 70% 재현
 
@@ -273,12 +281,25 @@ Register-ScheduledTask -TaskName "WezTerm Mux" -Action $Action -Trigger $Trigger
 
 이후 부팅 시 mux 가 자동 띄워지나 panes 는 fresh — 사용자가 처음 한 번 layout 만들면 그 다음부터 영구. (단 mux 죽으면 panes 도 사라지므로 부팅 마다 layout 재구성 필요)
 
-### Layout 영구화 (future) — workspace state save/restore
+### Layout 영구화 — resurrect.wezterm plugin (이 repo wezterm.lua 통합됨)
 
-WezTerm 가 native 로 "session state to disk" 기능은 아직 limited. 현재로선:
-- Mux 살아있는 동안 = 영구
-- Mux 죽으면 = layout 잃음
-- **Workaround**: 자주 쓰는 layout 을 `gui-startup` 이벤트에서 자동 구성 (이 repo 의 wezterm.lua 의 startup 로직 참고 — 첫 mux 생성 시에만 발동, 이후는 mux 가 보존)
+WezTerm native disk persistence 없음 → [resurrect.wezterm](https://github.com/MLFlexer/resurrect.wezterm) plugin 으로 해결. 이 repo 의 wezterm.lua 가 `wezterm.plugin.require(...)` 로 첫 실행 시 plugin 자동 install.
+
+**자동 동작**:
+- **5분마다 periodic_save** — 사용자 무의식적 보존
+- **GUI startup 자동 restore** — 가장 최근 state 복원. 없으면 fallback (plain shell at dev/)
+- **PC 재시작 후에도 layout 복원** (tab/pane/cwd). Process state (claude 메모리, gradle/yarn) 는 어떤 multiplexer 도 못 복원 — process 는 사용자가 재시작. claude 만 `--continue` 가 알아서 conv 부활.
+
+**수동 단축키** (위 표 참조):
+- `Ctrl+Alt+S` — 현재 state 즉시 save (manual checkpoint)
+- `Ctrl+Alt+R` — fuzzy picker 로 저장된 state 선택 후 복원
+
+State 저장 위치: `$env:LOCALAPPDATA\wezterm\plugins\resurrect.wezterm\state\` (plugin default).
+
+**presets (A) + resurrect (B) 의 보완 관계**:
+- **A** (presets, Ctrl+Shift+N) = 새 프로젝트 그룹 **1키 부트스트랩**. config 만 portable — 다른 dev 머신에서 같은 단축키 = 같은 base layout
+- **B** (resurrect) = **실제 사용 중 ad-hoc 변경 (수동 split / 추가 tab) 까지 disk 보존**
+- 둘 다 같이 쓰기: A 로 신규 시작, B 가 일상 변경 영속화
 
 ## 4. Agent View (CLI 내장 dashboard)
 

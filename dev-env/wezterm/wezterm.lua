@@ -1,6 +1,8 @@
 -- WezTerm config — Claude Code multi-workspace TUI on Windows
--- Generic: c:/Users/erako/Documents/dev/*-workspace 자동 discover
+-- 위치: dev-workspace/dev-env/wezterm/wezterm.lua
+--       dev 환경 셋업 (개발자 워크스테이션) — infra/ (Docker 인프라) 와 분리.
 --
+-- Generic: c:/Users/erako/Documents/dev/*-workspace 자동 discover
 -- 추가 / 삭제 시 wezterm 만 재시작하면 launcher + 키바인딩 자동 갱신.
 -- 새 workspace 생성: dev-workspace 의 /setup --kind=workspace <name> →
 -- 그 결과로 lab 또는 dev/ 아래 <name>-workspace 디렉토리 생성됨 → 자동 인식.
@@ -8,9 +10,9 @@
 -- Install:
 --   winget install wez.wezterm
 -- Apply:
---   PowerShell (관리자): mklink /D 또는 New-Item -ItemType SymbolicLink
+--   PowerShell (관리자): New-Item -ItemType SymbolicLink
 --     -Path $env:USERPROFILE\.wezterm.lua
---     -Target c:\Users\erako\Documents\dev\dev-workspace\infra\wezterm\wezterm.lua
+--     -Target c:\Users\erako\Documents\dev\dev-workspace\dev-env\wezterm\wezterm.lua
 -- 또는 단순 copy
 --
 -- 자세한 설명: ../docs/CLI-SETUP.md
@@ -18,6 +20,17 @@
 local wezterm = require 'wezterm'
 local config = wezterm.config_builder()
 local act = wezterm.action
+
+-- ========== resurrect.wezterm plugin — layout disk persistence ==========
+-- 자동 install (첫 wezterm 실행 시 plugin auto-clone). 이후 layout (tab/pane/cwd)
+-- 을 disk 에 저장 → 다음 실행 시 복원 (PC 재시작 후에도 유지).
+--
+-- Process state (claude 의 메모리, gradle/yarn) 은 복원 X — 그건 어떤 multiplexer
+-- 도 못 함. claude 만 --continue 로 conv-id 자동 부활.
+local ok_resurrect, resurrect = pcall(wezterm.plugin.require, 'https://github.com/MLFlexer/resurrect.wezterm')
+if ok_resurrect then
+  resurrect.state_manager.periodic_save() -- 디폴트 5분 간격 auto-save
+end
 
 -- ========== 사용자 환경 (필요 시 수정) ==========
 local WORKSPACE_ROOTS = {
@@ -192,6 +205,38 @@ config.keys = {
   }},
   -- Command palette (모든 wezterm action — search 가능)
   { key = 'p', mods = 'CTRL|SHIFT', action = act.ActivateCommandPalette },
+
+  -- ===== resurrect.wezterm — layout save/load =====
+  -- Ctrl+Alt+S: 현재 workspace 의 layout 을 disk 에 저장 (manual checkpoint)
+  { key = 's', mods = 'CTRL|ALT', action = wezterm.action_callback(function(win, pane)
+    if not ok_resurrect then
+      win:toast_notification('resurrect.wezterm', 'plugin not loaded — install 확인', nil, 3000)
+      return
+    end
+    resurrect.state_manager.save_state(resurrect.workspace_state.get_workspace_state())
+    win:toast_notification('resurrect.wezterm', '✓ workspace layout saved', nil, 2000)
+  end) },
+  -- Ctrl+Alt+R: 저장된 layout 중 picker 로 선택 후 복원
+  { key = 'r', mods = 'CTRL|ALT', action = wezterm.action_callback(function(win, pane)
+    if not ok_resurrect then
+      win:toast_notification('resurrect.wezterm', 'plugin not loaded', nil, 3000)
+      return
+    end
+    resurrect.fuzzy_loader.fuzzy_load(win, pane, function(id, label)
+      local type = string.match(id, '^([^/]+)')
+      id = string.match(id, '([^/]+)$')
+      id = string.match(id, '(.+)%..+$')
+      local opts = {
+        relative = true,
+        restore_text = true,
+        on_pane_restore = resurrect.tab_state.default_on_pane_restore,
+      }
+      if type == 'workspace' then
+        local state = resurrect.state_manager.load_state(id, 'workspace')
+        resurrect.workspace_state.restore_workspace(state, opts)
+      end
+    end)
+  end) },
 }
 
 -- Workspace 단축키: Ctrl+Shift+1..9 → WezTerm Workspace 격리 환경 진입
@@ -340,17 +385,27 @@ end
 wezterm.log_info('Workspace discovery: ' .. discover_summary())
 
 -- ========== Startup ==========
--- 모델:
+-- 모델 (우선순위):
 -- 1) mux 가 살아있고 windows 가 있으면 그것에 attach (사용자가 만든 layout 복원)
--- 2) fresh mux (mux 처음 띄움) = plain shell 1 pane at WORKSPACE_ROOTS[1]
---    claude 자동 실행 X — 사용자가 단축키 (Ctrl+Shift+1..N) 로 명시 실행
+-- 2) resurrect plugin 의 disk-saved state 가 있으면 자동 복원 (PC 재시작 후 layout 복원)
+-- 3) 어느 것도 없으면 plain shell 1 pane at WORKSPACE_ROOTS[1] (fresh first boot)
 wezterm.on('gui-startup', function(cmd)
   local mux_windows = wezterm.mux.all_windows()
   if mux_windows and #mux_windows > 0 then
     return  -- existing mux, attach
   end
 
-  -- fresh mux: plain shell at dev parent dir
+  -- 시도: resurrect 자동 복원
+  if ok_resurrect and resurrect.state_manager.resurrect_on_gui_startup then
+    local pcall_ok = pcall(resurrect.state_manager.resurrect_on_gui_startup, cmd)
+    if pcall_ok then
+      -- resurrect 가 layout 복원 시도 — 빈 mux 면 spawn 한 게 있을 것. 더 안 함.
+      local after = wezterm.mux.all_windows()
+      if after and #after > 0 then return end
+    end
+  end
+
+  -- fallback: plain shell at dev parent dir
   wezterm.mux.spawn_window {
     cwd = WORKSPACE_ROOTS[1],
     args = { 'cmd.exe', '/k' },

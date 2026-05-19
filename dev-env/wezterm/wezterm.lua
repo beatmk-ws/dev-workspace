@@ -38,51 +38,57 @@ local act = wezterm.action
 local ok_resurrect = false
 local resurrect = nil
 
--- ========== 사용자 환경 (필요 시 수정) ==========
-local WORKSPACE_ROOTS = {
-  'c:/Users/erako/Documents/dev',
-  'c:/Users/erako/Documents/lab',   -- 실험 workspace 위치
+-- ========== 사용자 매핑 (직접 편집) ==========
+-- WORKSPACES — 즐겨찾는 프로젝트를 N번 슬롯에 explicit 매핑.
+-- 순서가 곧 단축키 — [1] = Ctrl+Shift+1, [2] = Ctrl+Shift+2, ...
+-- 추가/삭제/순서변경 시 wezterm 재시작만 하면 launcher + 단축키 자동 반영.
+--
+-- 각 entry 의 siblings 는 그 workspace 의 "Ctrl+Shift+Alt+N" 자동 split 패널 대상.
+-- 자유 경로 — `<prefix>-<role>` 컨벤션 불필요. cir-forensic-ai-dashboard 처럼
+-- 다른 이름 prefix 도 OK.
+local WORKSPACES = {
+  -- [1] Ctrl+Shift+1 — dev-workspace (meta repo)
+  {
+    name = 'dev-workspace',
+    path = 'c:/Users/erako/Documents/dev/dev-workspace',
+    siblings = {}, -- 메타 repo 라 서비스 형제 없음
+  },
+  -- [2] Ctrl+Shift+2 — cir-cti-workspace (CTI 플랫폼)
+  {
+    name = 'cir-cti-workspace',
+    path = 'c:/Users/erako/Documents/dev/cir-cti-workspace',
+    siblings = {
+      { role = 'fe', path = 'c:/Users/erako/Documents/dev/cir-cti-fe' },
+      { role = 'be', path = 'c:/Users/erako/Documents/dev/cir-cti-be' },
+    },
+  },
+  -- 추가 예시 (주석 해제 + 경로 수정):
+  --
+  -- [3] cir-forensic — 형제 명명이 다른 케이스 (cir-forensic-ai-*)
+  -- {
+  --   name = 'cir-forensic-workspace',
+  --   path = 'c:/Users/erako/Documents/dev/cir-forensic-workspace',
+  --   siblings = {
+  --     { role = 'dashboard', path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-dashboard' },
+  --     { role = 'be',        path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-be' },
+  --     { role = 'container', path = 'c:/Users/erako/Documents/dev/cir-forensic-ai-container' },
+  --   },
+  -- },
+  --
+  -- [4] cir-pentest — 형제가 더 많은 케이스
+  -- {
+  --   name = 'cir-pentest-workspace',
+  --   path = 'c:/Users/erako/Documents/dev/cir-pentest-workspace',
+  --   siblings = {
+  --     { role = 'dashboard', path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-dashboard' },
+  --     { role = 'be',        path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-be' },
+  --     { role = 'extension', path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-extension' },
+  --     { role = 'scanner',   path = 'c:/Users/erako/Documents/dev/cir-pentest-ai-scanner' },
+  --   },
+  -- },
 }
-local WORKSPACE_GLOB = '*-workspace' -- 이 패턴으로 끝나는 디렉토리만 workspace 로 인식
 
--- ========== Workspace discovery ==========
--- 존재하지 않는 root 가 있어도 pcall 로 silent skip — "명령 구문이 올바르지 않습니다"
--- 같은 cmd 노이즈 방지.
-local function safe_glob(pattern, root)
-  local ok, result = pcall(wezterm.glob, pattern, root)
-  if not ok or type(result) ~= 'table' then
-    return {}
-  end
-  return result
-end
-
-local function discover_workspaces()
-  local found = {}
-  local seen = {}
-  for _, root in ipairs(WORKSPACE_ROOTS) do
-    for _, dir in ipairs(safe_glob(WORKSPACE_GLOB, root)) do
-      local abs = dir
-      if not abs:match('^[a-zA-Z]:') then
-        abs = root .. '/' .. dir
-      end
-      abs = abs:gsub('\\', '/')
-      local name = abs:match('([^/]+)$')
-      if name and not seen[name] then
-        seen[name] = true
-        table.insert(found, { name = name, path = abs })
-      end
-    end
-  end
-  table.sort(found, function(a, b)
-    -- dev-workspace 항상 첫 번째 (meta repo)
-    if a.name == 'dev-workspace' then return true end
-    if b.name == 'dev-workspace' then return false end
-    return a.name < b.name
-  end)
-  return found
-end
-
-local workspaces = discover_workspaces()
+local workspaces = WORKSPACES -- 기존 코드 호환 — discover_workspaces() 제거 후 같은 변수명 유지
 
 -- ========== Mux server (백그라운드 daemon — GUI 닫혀도 panes/processes 유지) ==========
 -- 모델: wezterm-mux-server 가 백그라운드에서 모든 pane/process 상태 보관.
@@ -272,10 +278,11 @@ local function switch_or_create_workspace(ws, with_siblings)
         args = { 'cmd.exe', '/k', 'claude', '--continue' },
       }
       if with_siblings and ws_pane then
-        local siblings = discover_siblings(ws.name, ws.path)
+        -- siblings 는 WORKSPACES[N].siblings 에서 explicit 으로 받음 (자동 발견 X)
+        local siblings = ws.siblings or {}
         local current = ws_pane
         for j, sib in ipairs(siblings) do
-          if j > 3 then break end -- 최대 3 sibling
+          if j > 3 then break end -- 최대 3 sibling (2x2 grid 의 우측 3 패널)
           current = current:split {
             direction = (j == 1) and 'Right' or 'Bottom',
             cwd = sib.path,
@@ -371,32 +378,21 @@ table.insert(config.keys, {
   end),
 })
 
--- discover_siblings 는 위 switch_or_create_workspace 에서 사용
-function discover_siblings(workspace_name, workspace_path)
-  local prefix = workspace_name:gsub('-workspace$', '')
-  local parent = workspace_path:gsub('/[^/]+$', '')
-  local siblings = {}
-  for _, role in ipairs({ 'fe', 'be', 'container', 'scanner', 'extension', 'dashboard' }) do
-    if safe_glob(prefix .. '-' .. role, parent)[1] then
-      table.insert(siblings, { role = role, path = parent .. '/' .. prefix .. '-' .. role })
-    end
-  end
-  return siblings
-end
+-- (discover_siblings 제거됨 — WORKSPACES[N].siblings 에 explicit 명시)
 
--- ========== Diagnostic — log 에 발견된 workspace 기록 ==========
--- 보기: wezterm -- show-log (검색: "Workspace discovery")
+-- ========== Diagnostic — log 에 매핑된 workspace 기록 ==========
+-- 보기: wezterm -- show-log (검색: "Workspace mapping")
 local function discover_summary()
   if #workspaces == 0 then
-    return 'NONE — WORKSPACE_ROOTS check 필요'
+    return 'NONE — WORKSPACES list 가 비어있음. wezterm.lua 상단에서 매핑 추가 필요.'
   end
   local parts = {}
   for i, ws in ipairs(workspaces) do
-    table.insert(parts, '[' .. i .. '] ' .. ws.name .. ' → ' .. ws.path)
+    table.insert(parts, '[' .. i .. '] ' .. ws.name .. ' → ' .. ws.path .. ' (siblings: ' .. #(ws.siblings or {}) .. ')')
   end
   return table.concat(parts, '\n')
 end
-wezterm.log_info('Workspace discovery: ' .. discover_summary())
+wezterm.log_info('Workspace mapping: ' .. discover_summary())
 
 -- ========== Startup ==========
 -- gui-startup handler 제거 — wezterm 의 default 동작에 위임:

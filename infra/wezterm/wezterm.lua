@@ -73,9 +73,11 @@ config.unix_domains = {
 config.default_domain = 'main'
 
 -- ========== Default 명령 (새 pane/tab 의 기본) ==========
--- Workspace 단축키 (Ctrl+Shift+1..N) 는 explicit cwd/args 로 override.
--- 일반 split / new tab 은 현재 pane 의 cwd inherit + 이 default_prog 실행.
-config.default_prog = { 'cmd.exe', '/k', 'claude', '--continue' }
+-- 일반 split (Ctrl+Shift+D/S) / 일반 새 tab (Ctrl+Shift+T) = plain shell.
+-- claude 가 필요하면 명시 단축키 사용 — Ctrl+Shift+1..9 (workspace), 0 (Monitor),
+-- / (Search), Alt+N (workspace+sibling). gradle/yarn 같은 BE/FE 서비스도 같은
+-- 원리 — 사용자가 plain shell 에서 직접 실행, mux 가 보존.
+config.default_prog = { 'cmd.exe', '/k' }
 config.default_cwd = 'c:/Users/erako/Documents/dev/dev-workspace'
 
 -- ========== Appearance ==========
@@ -319,20 +321,11 @@ wezterm.on('gui-startup', function(cmd)
     return
   end
 
-  local _, _, window = wezterm.mux.spawn_window {
+  wezterm.mux.spawn_window {
     cwd = workspaces[1].path,
     args = { 'cmd.exe', '/k', 'claude', '--continue' },
   }
-
-  -- 첫 spawn 시에만 toast — mux 첫 생성 시 discovery 결과 알림
-  if window then
-    window:gui_window():toast_notification(
-      'WezTerm — mux ready (' .. #workspaces .. ' workspaces)',
-      discover_summary() .. '\n\nCtrl+Shift+L: launcher / 1..N: workspace tabs',
-      nil,
-      8000
-    )
-  end
+  -- (debug toast 제거됨 — log_info 만 남김)
 end)
 
 -- ========== Misc ==========

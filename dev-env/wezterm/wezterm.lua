@@ -348,10 +348,26 @@ table.insert(config.keys, {
 })
 
 -- ========== Multi-pane preset spawn helper (type='workspaces-grid' / 'static') ==========
+-- Find-or-create: 현재 workspace 에 같은 title 의 tab 있으면 그쪽으로 switch,
+-- 없으면 새로 생성. → Search/Monitor tab 중복 방지.
+local function find_tab_by_title(mux_win, title)
+  for _, tab in ipairs(mux_win:tabs()) do
+    if tab:get_title() == title then return tab end
+  end
+  return nil
+end
+
 local function spawn_preset(preset)
   return wezterm.action_callback(function(window, current_pane)
     local mux_win = window:mux_window()
     local default_cwd = (workspaces[1] and workspaces[1].path) or wezterm.home_dir
+
+    -- 이미 같은 title 의 tab 있으면 거기로 switch (새로 만들지 않음)
+    local existing = find_tab_by_title(mux_win, preset.title)
+    if existing then
+      existing:activate()
+      return
+    end
 
     if preset.type == 'workspaces-grid' then
       if #workspaces == 0 then return end

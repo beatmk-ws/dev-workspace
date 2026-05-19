@@ -94,12 +94,12 @@ config.unix_domains = {
 config.default_domain = 'main'
 
 -- ========== Default 명령 (새 pane/tab 의 기본) ==========
--- 일반 split (Ctrl+Shift+D/S) / 일반 새 tab (Ctrl+Shift+T) = plain shell.
+-- 일반 split (Ctrl+Shift+D/S) / 일반 새 tab (Ctrl+Shift+T) = plain shell at dev/.
 -- claude 가 필요하면 명시 단축키 사용 — Ctrl+Shift+1..9 (workspace), 0 (Monitor),
 -- / (Search), Alt+N (workspace+sibling). gradle/yarn 같은 BE/FE 서비스도 같은
 -- 원리 — 사용자가 plain shell 에서 직접 실행, mux 가 보존.
 config.default_prog = { 'cmd.exe', '/k' }
-config.default_cwd = 'c:/Users/erako/Documents/dev/dev-workspace'
+config.default_cwd = 'c:/Users/erako/Documents/dev'  -- 부모 dir (특정 workspace X)
 
 -- ========== Appearance ==========
 config.font = wezterm.font 'Cascadia Code'
@@ -393,24 +393,13 @@ end
 wezterm.log_info('Workspace discovery: ' .. discover_summary())
 
 -- ========== Startup ==========
--- 모델:
--- 1) mux 가 살아있고 windows 가 있으면 그것에 attach (사용자가 만든 layout 복원)
--- 2) fresh mux = plain shell at WORKSPACE_ROOTS[1]
+-- gui-startup handler 제거 — wezterm 의 default 동작에 위임:
+--   default_prog + default_cwd (위에서 plain cmd at dev/) 가 첫 window 자동 spawn.
+-- 이전 구현은 default 와 충돌해서 2개 tab spawn 됐음 (dev-workspace + dev).
+-- mux 살아있는 동안 layout 보존 + Ctrl+Shift+1..9 / Ctrl+Alt+R 로 명시 진입.
 --
--- 주의: resurrect plugin 의 auto-restore (resurrect_on_gui_startup) 는 multiple
--- window spawn 부작용이 있어 비활성. layout 복원은 Ctrl+Alt+R 로 수동 트리거.
-wezterm.on('gui-startup', function(cmd)
-  local mux_windows = wezterm.mux.all_windows()
-  if mux_windows and #mux_windows > 0 then
-    return  -- existing mux, attach
-  end
-
-  -- fresh mux: plain shell at dev parent dir
-  wezterm.mux.spawn_window {
-    cwd = WORKSPACE_ROOTS[1],
-    args = { 'cmd.exe', '/k' },
-  }
-end)
+-- 참고: resurrect plugin 의 auto-restore (resurrect_on_gui_startup) 비활성 유지.
+--   복원은 Ctrl+Alt+R 로 수동 트리거.
 
 -- ========== Misc ==========
 config.scrollback_lines = 10000

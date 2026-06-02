@@ -41,7 +41,8 @@
       "frontend-storybook-design-pattern",
       "pentest-personal",
       "personal-knowledge-hub",
-      "local-llm"
+      "local-llm",
+      "cir-secpolicy-toolkit"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",

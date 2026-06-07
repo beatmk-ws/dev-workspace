@@ -42,7 +42,8 @@
       "pentest-personal",
       "personal-knowledge-hub",
       "local-llm",
-      "cir-secpolicy-toolkit"
+      "cir-secpolicy-toolkit",
+      "cir-cloudaudit-toolkit"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",

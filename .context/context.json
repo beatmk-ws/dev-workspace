@@ -43,7 +43,8 @@
       "personal-knowledge-hub",
       "local-llm",
       "cir-secpolicy-toolkit",
-      "cir-cloudaudit-toolkit"
+      "cir-cloudaudit-toolkit",
+      "cir-devsecops-platform"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",

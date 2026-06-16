@@ -1373,6 +1373,32 @@ jobs:
 
 ---
 
+### Phase 8b — Tauri release 워크플로 (Tauri 프로젝트 자동 감지)
+
+`src-tauri/` 가 있으면 데스크톱 빌드-릴리즈 워크플로를 배포. `vX.Y.Z` 태그 push 시
+macOS(.dmg) + Windows(.msi/.exe) 빌드 → GitHub Release 자동 첨부. changelog 는
+해당 태그의 milestone closed 이슈 (없으면 git log fallback) — `/release` Phase 2 와 동일 정책.
+
+```bash
+if [[ -d src-tauri || -f src-tauri/tauri.conf.json ]]; then
+  mkdir -p .github/workflows
+  # 앱 표시명: tauri.conf.json 의 productName → 없으면 repo 이름 title-case
+  APP_DISPLAY_NAME=$(jq -r '.productName // empty' src-tauri/tauri.conf.json 2>/dev/null)
+  [ -z "$APP_DISPLAY_NAME" ] && APP_DISPLAY_NAME="$REPO_NAME"
+  sed "s/{{PROJECT_DISPLAY_NAME}}/${APP_DISPLAY_NAME//\//\\/}/g" \
+    "$DEV_WORKSPACE/templates/github/workflows/release-tauri.yml" > .github/workflows/release.yml
+  echo "✓ Tauri release workflow 배포 (.github/workflows/release.yml) — $APP_DISPLAY_NAME"
+  echo "  → 서명/notarization 필요 시 APPLE_*/TAURI_SIGNING_* secrets 추가"
+else
+  echo "  (Tauri 아님 — release-tauri.yml 스킵)"
+fi
+```
+
+→ 릴리즈는 `/release` 가 milestone 검증 + 태그 push 를 하면, 이 Action 이 태그를 받아
+   빌드/Release 발행을 이어받음. (`/release` 는 git/milestone, Action 은 빌드/아티팩트 — 역할 분리)
+
+---
+
 ### Phase 9 — Branch protection 가이드 (strict, manual)
 
 `gh api` 로 protection rule 자동 설정 가능하지만 admin token 필요. 사용자에게 안내:

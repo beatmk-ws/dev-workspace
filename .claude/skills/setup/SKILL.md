@@ -316,7 +316,7 @@ workspace 의 `.claude/skills/` 에 master 가 사용할 skill 들 복사. **이
 
 ```bash
 mkdir -p .claude/skills
-for skill in cross-review issue milestone release hotfix setup; do
+for skill in cross-review issue milestone release hotfix setup upgrade-claude-setup; do
   # dev-workspace 의 reference impl 에서 복사 (또는 templates/claude-config/skills/)
   cp -r "$DEV_WORKSPACE/.claude/skills/$skill" .claude/skills/ 2>/dev/null \
     || cp -r "$DEV_WORKSPACE/templates/claude-config/skills/$skill" .claude/skills/

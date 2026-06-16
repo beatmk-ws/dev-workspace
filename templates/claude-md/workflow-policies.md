@@ -14,7 +14,7 @@
 
 **Source 의 역할 분담**:
 - `CLAUDE.md` / memory = 컨벤션 / 룰 (영구)
-- `context/plan.json` = manifest (currentSeries, milestones, refs to memory) — 현재 어디 있는지
+- `.context/plan.json` = manifest (currentSeries, milestones, refs to memory) — 현재 어디 있는지
 - `git log` = 발자국 (방금 무엇을 지나왔는지)
 - **GitHub Issues (open) = 할 일 list (앞으로 무엇을 작업해야 하는지)**
 - **GitHub Milestones = 시리즈/release 단위 그루핑**
@@ -22,9 +22,9 @@
 순서:
 
 1. **컨벤션 로딩**: `CLAUDE.md` -> `memory/feedback-*.md` (시리즈 정체성 / branching / issue-driven) 읽기
-2. **Manifest 로딩**: `context/plan.json` (manifest only, 어느 시리즈/milestone 진행 중인지)
+2. **Manifest 로딩**: `.context/plan.json` (manifest only, 어느 시리즈/milestone 진행 중인지)
 ${IF_PRIMARY}
-3. **통합 컨텍스트 로딩**: `context/integrated-context.json` 읽기 (API 계약 / 공유 타입)
+3. **통합 컨텍스트 로딩**: `.context/integrated-context.json` 읽기 (API 계약 / 공유 타입)
 4. **크로스 레포 컨텍스트**: 각 연관 레포의 `CLAUDE.md` 읽기
 ${END_IF_PRIMARY}
 5. **최근 진행 파악**: `git status`, `git log --oneline -10` 로 방금 무엇이 commit 됬는지
@@ -212,7 +212,7 @@ git config core.hooksPath .githooks    # commit-msg + post-commit hook 활성
 bash .claude/hooks/bootstrap-project-cache.sh   # post-commit 첫 호출 시 자동 (수동 호출도 가능)
 ```
 
-`/setup` skill 이 자동 적용. dashboard 는 plan.json 의 `sourceOfTruth.kanban` 사용. BE/container 같이 minimal config repo 는 `context/project-config.json` 의 `kanban` 사용 (template: `templates/context/project-config.template.json`).
+`/setup` skill 이 자동 적용. dashboard 는 plan.json 의 `sourceOfTruth.kanban` 사용. BE/container 같이 minimal config repo 는 `.context/project-config.json` 의 `kanban` 사용 (template: `templates/context/project-config.template.json`).
 
 ### 릴리즈 정책
 
@@ -242,9 +242,9 @@ bash .claude/hooks/bootstrap-project-cache.sh   # post-commit 첫 호출 시 자
 1. 빌드 검증         ${BUILD_CMD}
 2. 타입 체크         ${TYPE_CHECK_CMD}
 3. 린트 체크         ${LINT_CMD}
-4. 컨텍스트 업데이트  context/context.json (구조 변경 시)
-5. 플랜 업데이트     context/plan.json (task 상태 변경)
-6. 통합 컨텍스트     context/integrated-context.json (API/인프라 변경 시, PRIMARY만)
+4. 컨텍스트 업데이트  .context/context.json (구조 변경 시)
+5. 플랜 업데이트     .context/plan.json (task 상태 변경)
+6. 통합 컨텍스트     .context/integrated-context.json (API/인프라 변경 시, PRIMARY만)
 7. 커밋 + 푸시       git add -> git commit -> git push
 8. git status 확인   unstaged/untracked 파일이 없는 상태 확인
 ```

@@ -1,0 +1,14 @@
+{
+  "version": "v0.7.0",
+  "milestoneIdentity": "LAN HTTPS + CoreDNS + same-origin /api/* + WS proxy + BE 포트 분리 + Framework Grain (phase-7-dns-tls)",
+  "status": "completed",
+  "releaseTag": "v0.7.0",
+  "tasks": {
+    "coredns-deploy": "CoreDNS 컨테이너 (port 53 UDP+TCP) + *.internal → 192.168.20.11, 외부 1.1.1.1/8.8.8.8 forward",
+    "caddy-tls-internal": "https://*.internal:8443 with tls internal — Caddy 내장 CA, root CA 팀원 PC 1회 설치",
+    "caddy-same-origin-proxy": "/api/* + /ws-workspace 핸들러 — Mixed Content + CORS 해소, WebSocket Upgrade 전달",
+    "be-port-split": "팀 정적 빌드 트래픽 stable BE(:8086), 본인 dev/HMR :8083 분리. Worktree 격리",
+    "team-setup-doc": "infra/docs/TEAM-SETUP.md — DNS + Caddy CA 설치 OS별 가이드",
+    "framework-grain-rule": "agent-directives.md rule 16 추가 (BlockSuite 통합 사례 기반 — reference impl 우선)"
+  }
+}

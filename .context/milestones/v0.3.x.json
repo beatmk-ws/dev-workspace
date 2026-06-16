@@ -1,0 +1,13 @@
+{
+  "version": "v0.3.0",
+  "milestoneIdentity": "Caddy 리버스 프록시 + 로컬 도메인 라우팅 + DB init 책임 분리 (phase-3-local-routing)",
+  "status": "completed",
+  "releaseTag": "v0.3.0",
+  "tasks": {
+    "caddy-proxy": "Caddy 컨테이너 + Caddyfile (*.local 도메인)",
+    "domain-port-registry": "registry.json routing 섹션 — 프로젝트별 고유 도메인/포트 배정",
+    "hosts-script": "setup-hosts.sh — Windows hosts 파일 자동 업데이트",
+    "db-init-separation": "init SQL에서 프로젝트별 CREATE 제거, 각 BE의 db-init 프로파일로 이관",
+    "project-init-update": "PROJECT-INIT.md에 라우팅 + DB init 원칙 반영"
+  }
+}

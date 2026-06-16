@@ -1,14 +1,15 @@
 {
-  "$schema": "Claude Code development roadmap template",
-  "$usage": "초기화 시 첫 번째 phase의 description을 채워서 context/plan.json으로 저장",
-
+  "$usage": "Plan INDEX (lightweight). 모든 세션 시작 시 master 가 load. 자세한 milestone scope/issues 는 .context/milestones/v<X.Y>.x.json 각각. 초기화 시 v0.1.x 항목만 in_progress, 나머지는 ${PLACEHOLDER} 채우거나 비움. Branch-aware: 현재 git branch 가 vX.Y.Z-<slug> 형태면 X.Y.x 가 active milestone.",
   "version": "0.1.0",
   "lastUpdated": "${TODAY}",
-  "phases": {
-    "phase-1": {
-      "status": "in-progress",
-      "description": "${PHASE_1_DESCRIPTION}",
-      "tasks": {}
+  "currentMilestone": "v0.1.x",
+  "lastReleased": null,
+  "milestones": {
+    "v0.1.x": {
+      "status": "in_progress",
+      "identity": "${MILESTONE_V01_IDENTITY}",
+      "file": "milestones/v0.1.x.json"
     }
-  }
+  },
+  "$note": "마일스톤이 추가될 때마다 이 index 에 1줄씩. 상세는 milestones/v<X.Y>.x.json. 완료 시 status=completed + releaseTag 갱신. 다음 마일스톤 설계는 /milestone skill (codex 협업 dialog)."
 }

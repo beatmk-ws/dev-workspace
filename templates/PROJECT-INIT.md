@@ -77,15 +77,15 @@ done
 - `.claude/hooks/check-git-branch.sh` -- 브랜치 보호 hook 스크립트
   - 소스: `hooks/check-git-branch.sh`
   - `git commit` 또는 `git push` 실행 시 현재 브랜치 검사, main/master이면 차단
-- `context/context.json` -- 프로젝트 컨텍스트
+- `.context/context.json` -- 프로젝트 컨텍스트
   - 소스: `context.template.json`, 플레이스홀더를 REPO_STACKS/REPO_TYPES로 치환
-- `context/plan.json` -- 개발 로드맵
+- `.context/plan.json` -- 개발 로드맵
   - 소스: `plan.template.json`
 - `context/references.json` -- 외부 레퍼런스
   - 소스: `references.template.json`
 
 ### PRIMARY_REPO에만 추가 생성:
-- `context/integrated-context.json` -- 통합 컨텍스트
+- `.context/integrated-context.json` -- 통합 컨텍스트
   - 소스: `integrated-context.template.json`, 모든 REPOS 정보 포함
 
 ---
@@ -107,7 +107,29 @@ done
 
 ---
 
-## 4. `CLAUDE.md` 생성
+## 4. Agent instruction files 생성
+
+각 레포의 루트에 model-neutral agent 파일을 생성한다.
+
+- `AGENTS.md` -- Codex/agent 공통 세션 부트스트랩과 repo contract
+- `CODEX.md` -- Codex master/worker 실행 가이드
+- `CLAUDE.md` -- Claude Code 전용 skill/Agent Teams/View 가이드
+
+Workspace repo 와 service repo 는 서로 다른 템플릿을 사용한다:
+
+- workspace: `templates/codex-md/AGENTS.workspace.template.md`, `templates/codex-md/CODEX.workspace.template.md`
+- service: `templates/codex-md/AGENTS.service.template.md`, `templates/codex-md/CODEX.service.template.md`
+
+Codex 의 slash 목록은 Claude Code skill 과 1:1 대응하지 않는다. `/setup`, `/issue`, `/milestone`, `/hotfix`, `/release` 의 실제 계약은 GitHub Issue/Project + `.context/` + hooks 에 있고, Claude skill 은 그 계약을 실행하는 wrapper 로 취급한다.
+
+Codex 에서 issue/start/branch/commit/finish/release-check lifecycle 을 실행할 수 있도록 아래 공통 command 를 각 repo 에 복사한다:
+
+```powershell
+New-Item -ItemType Directory -Force -Path scripts
+Copy-Item <dev-workspace>\scripts\codex-workflow.ps1 scripts\codex-workflow.ps1
+```
+
+## 4-1. `CLAUDE.md` 생성
 
 각 레포의 루트에 `CLAUDE.md`를 생성.
 **조합 방식**: 아래 템플릿 파일을 순서대로 조합하여 하나의 CLAUDE.md를 생성.
@@ -168,7 +190,7 @@ dev-workspace/infra/registry.json   <-- Single Source of Truth (전체 인프라
 ┌─────────────────────────────────────────────────────────────┐
 │ BE 프로젝트에 주입되는 것들:                                 │
 │                                                             │
-│ 1. context/context.json                                     │
+│ 1. .context/context.json                                     │
 ���    └─ infraDependencies: { db, cache, search 접속 정보 }    │
 │                                                             │
 │ 2. CLAUDE.md                                                │
@@ -227,7 +249,7 @@ BE 레포의 docker-compose.yml에 두 가지 프로파일:
 ### 6-3. BE의 context.json에 인프라 정보 주입
 
 ```json
-// BE의 context/context.json에 추가
+// BE의 .context/context.json에 추가
 {
   "infraDependencies": {
     "source": "dev-workspace/infra/registry.json",
@@ -258,7 +280,7 @@ spring:
 
 ### 6-5. integrated-context.json 업데이트
 
-PRIMARY_REPO의 `context/integrated-context.json`에 인프라 의존성 ��가:
+PRIMARY_REPO의 `.context/integrated-context.json`에 인프라 의존성 ��가:
 
 ```json
 {
@@ -374,8 +396,8 @@ for repo in $REPOS; do
   git config core.hooksPath .githooks
   # PRIMARY repo (full plan.json 가짐) 가 아니면 project-config.json 도 복사
   if [[ "$repo" != "$PRIMARY_REPO" ]]; then
-    cp ${DEV_WORKSPACE}/templates/context/project-config.template.json context/project-config.json
-    sed -i "s|{{GITHUB_OWNER}}|${GITHUB_ORG}|g; s|{{PROJECT_NUMBER}}|${PROJECT_NUM}|g" context/project-config.json
+    cp ${DEV_WORKSPACE}/templates/context/project-config.template.json .context/project-config.json
+    sed -i "s|{{GITHUB_OWNER}}|${GITHUB_ORG}|g; s|{{PROJECT_NUMBER}}|${PROJECT_NUM}|g" .context/project-config.json
   fi
 done
 ```
@@ -418,7 +440,7 @@ done
 - [ ] 각 레포에 `.claude/` 디렉토리 생성 (settings.json, settings.local.json, context.json, plan.json, references.json)
 - [ ] 각 레포에 `.claude/hooks/check-git-branch.sh` 생성 (main/master 브랜치 보호)
 - [ ] 각 레포의 `.claude/settings.json`에 hooks 설정 포함 확인
-- [ ] PRIMARY_REPO에 `context/integrated-context.json` 생성
+- [ ] PRIMARY_REPO에 `.context/integrated-context.json` 생성
 - [ ] 각 레포의 `.gitignore`에 `settings.local.json` 포함 확인
 - [ ] 각 레포에 `CLAUDE.md` 생성 (base + conventions + agent-directives)
 - [ ] PRIMARY_REPO에 Additional Directory 설정
@@ -435,10 +457,10 @@ done
 - [ ] `.claude/settings.json`에 hooks 설정 머지 (기존 allow 보존 + hooks 추가)
 - [ ] `.claude/hooks/check-git-branch.sh` 생성 (main/master 브랜치 보호)
 - [ ] `.claude/settings.local.json` 생성 (기존 있으면 보존)
-- [ ] `context/context.json` 생성 (기존 코드 구조를 분석하여 directoryStructure 채움)
-- [ ] `context/plan.json` 생성
+- [ ] `.context/context.json` 생성 (기존 코드 구조를 분석하여 directoryStructure 채움)
+- [ ] `.context/plan.json` 생성
 - [ ] `context/references.json` 생성
-- [ ] PRIMARY_REPO에 `context/integrated-context.json` 생성
+- [ ] PRIMARY_REPO에 `.context/integrated-context.json` 생성
 - [ ] `.gitignore`에 Claude 관련 항목 머지 (누락된 것만 추가)
 - [ ] 기존 `CLAUDE.md` 존재 여부 확인 -> 없으면 생성, 있으면 사용자에게 덮어쓸지 확인
 - [ ] `CLAUDE.md` 생성 시 **기존 코드를 분석**하여 스택/컨벤션/디렉토리 구조를 자동 감지

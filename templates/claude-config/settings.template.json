@@ -1,9 +1,61 @@
 {
-  "$schema": "Claude Code shared project settings template (committed to git)",
-  "$usage": "각 레포의 .claude/settings.json으로 복사. hooks 경로는 프로젝트 루트 기준.",
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "$usage": "각 레포의 .claude/settings.json 으로 복사. hooks 경로는 프로젝트 루트 기준. permissions.allow 는 broad wildcard 위주 — 좁은 패턴 누적되면 매 param 변경마다 재승인 발생. 새 명령 승인 시 'Always allow with broader pattern' 옵션 권장. destructive op (rm -rf, force-push main/master, reset --hard) 는 deny 로 명시 차단.",
 
   "permissions": {
-    "allow": []
+    "allow": [
+      "Bash(git *)",
+      "Bash(gh *)",
+      "Bash(curl *)",
+      "Bash(docker *)",
+      "Bash(docker compose *)",
+      "Bash(wsl *)",
+      "Bash(cp *)",
+      "Bash(mv *)",
+      "Bash(mkdir *)",
+      "Bash(chmod *)",
+      "Bash(find *)",
+      "Bash(ls *)",
+      "Bash(echo *)",
+      "Bash(cat *)",
+      "Bash(diff *)",
+      "Bash(grep *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(sed *)",
+      "Bash(awk *)",
+      "Bash(node *)",
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(bash *)",
+      "Bash(./gradlew *)",
+      "Bash(./mvnw *)",
+      "Bash(MSYS_NO_PATHCONV=* *)",
+      "Bash(KANBAN_URL=* *)",
+      "PowerShell(Get-* *)",
+      "PowerShell(Test-* *)",
+      "PowerShell(Resolve-* *)"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(rm -rf $HOME*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git push --force origin main*)",
+      "Bash(git push --force origin master*)",
+      "Bash(git reset --hard*)",
+      "Bash(git branch -D main*)",
+      "Bash(git branch -D master*)",
+      "Bash(dd if=*)"
+    ]
+  },
+  "env": {
+    "$comment": "Agent Teams experimental — Claude Code 2.1.32+. master workspace 의 multi-subagent 패턴 활성. 자세한 룰: CLAUDE.md 의 Agent Teams 섹션. 비활성하려면 \"0\" 으로.",
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
   "hooks": {
     "PreToolUse": [
@@ -22,11 +74,18 @@
             "if": "Bash(git commit*)",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
             "timeout": 10
+          },
+          {
+            "$comment": "raw `gh issue create` 차단 → /issue skill 사용 강제. 보드 누락 사고 방지. bypass: --bypass-issue-skill",
+            "type": "command",
+            "if": "Bash(gh issue create*)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-no-raw-issue-create.sh\"",
+            "timeout": 10
           }
         ]
       },
       {
-        "$comment": "v0.5.5 #43 Layer 1 — TodoWrite proactive validation. 각 todo content 가 '#N <task>' 형식이고 실제 issue 존재해야 통과. 우회: settings 에서 hook 비활성화 (권장 X).",
+        "$comment": "TodoWrite proactive validation. 각 todo content 가 '#N <task>' 형식이고 실제 issue 존재해야 통과. 우회: settings 에서 hook 비활성화 (권장 X).",
         "matcher": "TodoWrite",
         "hooks": [
           {
@@ -46,6 +105,18 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "$comment": "git commit 직후 자동 board sync — Refs #N → In Progress, Closes/Fixes/Resolves #N → Done + Pending User Verification (Validation field 있을 때). TodoWrite 우회한 직접 commit 케이스 커버. 사용자의 'issue close 안 됨' 문제 해소.",
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git commit*)",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-commit-board-sync.sh\"",
+            "timeout": 60
           }
         ]
       }

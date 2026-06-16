@@ -1,6 +1,6 @@
 ---
 name: setup
-description: 새 프로젝트 또는 기존 repo 에 issue-driven workflow 인프라를 일괄 구축. CLAUDE.md 컨벤션 / 시리즈 정체성 / GitHub Issues+Milestones+Project board / PR+Issue templates (priority/validation/importance 포함) / git commit-msg hook / GitHub Action (PR issue-link 강제) / branch protection 가이드 + 기존 kanban/메모를 issue 로 마이그레이션. memory feedback 4건 + CLAUDE.md 자동 삽입.
+description: 새 프로젝트 또는 기존 repo 에 issue-driven workflow 인프라를 일괄 구축. `--kind=workspace` 는 master workspace repo (Single Project A 소유, 자식 sibling service repos 통합) 부트스트랩, `--kind=service` (default) 는 단일 service repo 인프라. CLAUDE.md 컨벤션 / 시리즈 정체성 / GitHub Issues+Milestones+Project board / PR+Issue templates / git commit-msg hook / GitHub Action / branch protection 가이드 + memory feedback files 일괄.
 allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
 ---
 
@@ -13,7 +13,7 @@ allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
 3. **GitHub 인프라** — Labels / Milestones / Project board (Series/Track/Priority/Validation 커스텀 필드)
 4. **PR/Issue templates** with priority/validation/importance fields
 5. **3중 강제 layer** — memory(advisory) + git commit-msg hook(100% local) + GitHub Action(100% PR gate) + branch protection(100% main gate)
-6. **CLAUDE.md** 컨벤션 자동 삽입
+6. **Model-neutral agent surface** — `AGENTS.md` + `CODEX.md` + `CLAUDE.md`
 7. **기존 kanban/노트 → issue** 마이그레이션 (선택)
 
 **Why this exists**: 단순 프롬프트나 CLAUDE.md 만으론 긴 세션에서 망각 발생. Memory + hook + GitHub Action 3 layer 결합 시 Claude / 사용자 manual / 외부 contributor 누구도 우회 불가능. 새 프로젝트마다 매번 같은 셋업 반복하는 노동 제거.
@@ -22,15 +22,529 @@ allowed_tools: [Bash, Write, Edit, Read, Glob, Grep, AskUserQuestion]
 
 ## Args
 
-- `$ARGUMENTS` — optional flags:
+- `$ARGUMENTS` — positional + flags:
+  - **positional** `<name>` — `--kind=service --workspace=<path>` 호출 시 자식 service repo 이름. 예: `/setup --kind=service --workspace=$PWD cir-cti-fe`. 그 외 (workspace 부트스트랩 / standalone service) 에서는 위치 인자 X.
+  - `--kind=workspace|service` — **mode dispatch** (default: `service`). `workspace` = master orchestrator repo (Single Project A 소유 + master skills install + agents 스캐폴딩 + 빈 service registry manifest). `service` = 단일 service repo 인프라 (기존 default).
+  - `--workspace=<path>` — `--kind=service` 와 함께 쓸 때, 부모 workspace repo 의 절대 경로 (보통 `$PWD` — workspace dir 에서 호출). service repo 가 workspace 의 Single Project A 에 join + workspace 의 `.context/services.json` 에 등록. workspace 없으면 standalone service.
   - `--no-hooks` — git commit-msg hook 스킵 (advisory layer 만)
   - `--no-action` — GitHub Action 스킵
-  - `--no-project` — GitHub Project board 스킵 (Issues/Milestones 만)
+  - `--no-project` — GitHub Project board 스킵 (Issues/Milestones 만). `--kind=workspace` 에서는 거의 사용 안 함 (Project A 가 핵심).
   - `--migrate-kanban=<url>` — 기존 외부 kanban URL → 사용자에게 카드 list 받아 issue 일괄 생성
 
 ---
 
-## Phase 0 — Pre-flight checks
+## Mode Dispatch
+
+`--kind=workspace` 면 [Workspace Mode](#workspace-mode) 섹션으로, 아니면 [Service Mode](#service-mode--default) (기본) 로 진행한다.
+
+| 항목 | Workspace mode | Service mode |
+|---|---|---|
+| 대상 | master orchestrator repo (application code X) | 단일 service repo (FE / BE / etc.) |
+| 디렉토리 layout | sibling — `dev/<name>-workspace`, `dev/<name>-fe`, `dev/<name>-be` 형제 | standalone 또는 workspace 의 sibling 으로 추가 |
+| GitHub Project | **자체 소유** (Single Project A 모델) — sibling service repos 가 join | workspace 가 있으면 부모 Project A 에 join, 없으면 자체 Project |
+| Master workflow skills (`/cross-review`, `/issue`, `/milestone`, `/release`, `/hotfix`, `/setup`) | install (workspace = master agent home) | install X (workspace 가 master) |
+| Codex surface | `AGENTS.md` + `CODEX.md` workspace variant + `scripts/codex-workflow.ps1` | `AGENTS.md` + `CODEX.md` service variant + `scripts/codex-workflow.ps1` |
+| `.claude/agents/` | base subagent 정의 스캐폴딩 (frontend-dev / backend-dev / infra-dev) | X |
+| `.context/services.json` (service registry manifest) | empty array 로 생성 — 후속 `/setup --kind=service --workspace=<path>` 가 entry 추가 | X (자기 자신만) |
+| `.context/plan.json` + `milestones/` | 생성 (master 가 read) | optional (workspace 가 있으면 부모가 manage) |
+| Application code | X | O (실제 BE/FE) |
+
+**Single Project A 모델**: 한 vertical (예: cir-cti) 의 모든 sibling repo 들이 *하나의* GitHub Project 를 공유. workspace 가 Project owner. 자식 service 가 add 될 때 부모 Project number 를 manifest 에서 lookup → 그 Project 에 join.
+
+---
+
+## Workspace Mode
+
+`--kind=workspace` 일 때의 13 phase. 끝나면 빈 service registry + 생성된 Project A + master skills/agents 를 가진 workspace repo 가 준비됨. **이 모드는 service repo 를 생성하지 않는다** — sibling service 추가는 후속 `/setup --kind=service --workspace=<path>` 호출.
+
+> Service Mode 와 공유되는 phase 는 명시적으로 참조 (예: `WS-9 — Service Mode Phase 4 와 동일`). 중복 작성 피한다.
+
+### Phase WS-0 — Pre-flight
+
+```bash
+# 1. 빈 디렉토리 또는 기존 git repo
+WORKSPACE_DIR="$PWD"
+if [ -d ".git" ]; then
+  echo "✓ Existing git repo — workspace 인프라를 추가"
+elif [ -z "$(ls -A)" ]; then
+  echo "✓ Empty dir — 새 workspace 부트스트랩 (`gh repo create --clone` 또는 `git init` 필요)"
+else
+  echo "❌ Non-git, non-empty dir. workspace 부트스트랩은 빈 dir 또는 기존 repo 에서만."
+  exit 1
+fi
+
+# 2. gh CLI 인증 + project scope (Workspace mode 는 Project A 필수 → project scope 필수)
+gh auth status 2>&1 | grep -q "Logged in" || { echo "❌ gh CLI 로그인 필요"; exit 1; }
+gh auth status 2>&1 | grep -q "project" || { echo "❌ project scope 필요. 'gh auth refresh -s project' 후 재시작"; exit 1; }
+
+# 3. Sibling 가능성 체크 — workspace dir 의 parent 가 dev/ 또는 유사 base 인지
+PARENT=$(dirname "$WORKSPACE_DIR")
+echo "✓ Sibling base: $PARENT (자식 service repos 가 여기에 추가될 것)"
+```
+
+### Phase WS-1 — Interactive Q&A
+
+`AskUserQuestion` 으로 의미 단위 그룹화. 한 번에 다 묻지 말 것.
+
+**Q1 — Workspace 정체성**
+- workspace 이름 (예: `cir-cti-workspace` — 보통 `<vertical>-workspace` 컨벤션)
+- 1-liner (예: `cir-cti — OpenCTI clone for threat intelligence`)
+- GitHub OWNER (user 또는 org)
+
+**Q2 — Sibling base & service repos 계획**
+- sibling base dir (default: `dirname $PWD`, 예: `~/Documents/dev/`)
+- 계획된 sibling service repo 이름 list (manifest 등록만, gh create X)
+  - 예: `cir-cti-fe`, `cir-cti-be`, `cir-cti-scanner`
+- 각 service 의 role 힌트 (`frontend|backend|infra|cli|...`)
+
+**Q3 — 시리즈 정체성** (Service Mode Q3 와 동일 — 3+ 시리즈 정의)
+
+**Q4 — 현재/다음 milestone** (Service Mode Q4 와 동일)
+
+**Q5 — 강제 layer** (Service Mode Q5 와 동일)
+
+**Q6 — 마이그레이션** (Service Mode Q6 와 동일, optional)
+
+### Phase WS-2 — Workspace repo skeleton
+
+```bash
+# 빈 dir 면 gh repo create + clone
+if [ ! -d ".git" ]; then
+  gh repo create "$OWNER/$WORKSPACE_NAME" --private --description "$ONE_LINER" --clone
+  cd "$WORKSPACE_NAME"
+fi
+
+# .gitignore + README
+cat > .gitignore <<EOF
+.claude/settings.local.json
+.claude/hooks/.todo-state.json
+.claude/hooks/.project-cache.json
+.claude/hooks/sync.log
+.claude/hooks/post-commit.log
+node_modules/
+.DS_Store
+EOF
+
+[ -f README.md ] || cat > README.md <<EOF
+# $WORKSPACE_NAME
+
+$ONE_LINER
+
+This is a **master workspace** — orchestrator for sibling service repos. See \`.context/services.json\` for the registry.
+EOF
+```
+
+### Phase WS-3 — `.context/` 스캐폴딩
+
+```bash
+mkdir -p .context/milestones
+
+# plan.json (index)
+cat > .context/plan.json <<EOF
+{
+  "\$usage": "Plan INDEX. master 가 세션 시작 시 load. 상세 milestone scope/issues 는 .context/milestones/v<X.Y>.x.json.",
+  "version": "$CURRENT_MILESTONE",
+  "lastUpdated": "$(date +%Y-%m-%d)",
+  "currentMilestone": "$CURRENT_MILESTONE",
+  "lastReleased": null,
+  "milestones": {
+    "$CURRENT_MILESTONE": { "status": "in_progress", "identity": "$CURRENT_IDENTITY", "file": "milestones/$CURRENT_MILESTONE.json" },
+    "$NEXT_MILESTONE": { "status": "planned", "identity": "$NEXT_IDENTITY", "file": "milestones/$NEXT_MILESTONE.json" }
+  }
+}
+EOF
+
+# milestone files (current + next, scope 는 후속 /milestone 으로 codex dialog 디자인)
+for ms in "$CURRENT_MILESTONE" "$NEXT_MILESTONE"; do
+  cat > ".context/milestones/${ms}.json" <<EOF
+{
+  "version": "${ms/v/v}.0",
+  "milestoneIdentity": "[Q4 답 — $ms 의 정체성]",
+  "status": "$(if [ "$ms" = "$CURRENT_MILESTONE" ]; then echo in_progress; else echo planned; fi)",
+  "createdAt": "$(date +%Y-%m-%d)",
+  "branches": [],
+  "scope": "TBD — /milestone $ms 로 codex dialog 디자인 필요",
+  "issues": [],
+  "decisions": [],
+  "codeReviews": {},
+  "releaseTag": null,
+  "completedAt": null
+}
+EOF
+done
+
+# context.json — workspace 정체성 + 관련 인프라 manifest
+cat > .context/context.json <<EOF
+{
+  "name": "$WORKSPACE_NAME",
+  "kind": "workspace",
+  "description": "$ONE_LINER",
+  "owner": "$OWNER",
+  "siblingBase": "$SIBLING_BASE",
+  "infraServices": []
+}
+EOF
+
+# services.json — empty service registry manifest (minimal schema)
+cat > .context/services.json <<EOF
+{
+  "\$schema": "minimal service registry. /setup --kind=service --workspace=<path> 가 entry 추가.",
+  "services": []
+}
+EOF
+```
+
+**Manifest schema (minimal)**:
+```json
+{
+  "services": [
+    {
+      "name": "cir-cti-fe",
+      "gh": "owner/cir-cti-fe",
+      "role": "frontend",
+      "localPath": "../cir-cti-fe",
+      "status": "registered"
+    }
+  ]
+}
+```
+
+`status` 값:
+- `registered` — 이름만 등록, gh repo / local clone 없음
+- `created` — gh repo 생성 완료, local clone X
+- `cloned` — local clone 존재 (정상 작업 상태)
+
+### Phase WS-4 — Memory feedback files
+
+`templates/memory/` 의 6 파일을 `~/.claude/projects/<project-encoded-path>/memory/` 또는 workspace `.claude/memory/` 에 복사:
+
+1. `feedback-version-series-identity.md` — Q3 답 채워서
+2. `feedback-cross-version-fix-branching.md`
+3. `feedback-branch-naming-version-suffix.md`
+4. `feedback-issue-driven-workflow.md`
+5. `feedback-plan-vs-issue-source-of-truth.md`
+6. `feedback-commit-as-in-progress-trigger.md`
+
+**추가 (workspace 전용)** — 새로 작성:
+
+**`feedback-master-workspace-orchestration.md`**:
+```markdown
+---
+name: master-workspace 오케스트레이션
+description: Workspace = master agent home. sibling service repos 작업은 subagent delegation (frontend-dev/backend-dev/...). Single Project A 모델 — workspace 가 Project 소유.
+type: feedback
+---
+
+## 룰
+
+1. **Workspace 에서 직접 service repo code 편집 X** — sibling service repo 의 code 변경은 *반드시* subagent (frontend-dev / backend-dev / infra-dev) delegation.
+2. **Master 가 read 만** — workspace 에서 sibling repo 를 read 해서 컨텍스트 파악 OK. Edit/Write X.
+3. **Subagent 호출 시 `additionalDirectories` 로 해당 sibling 추가** — agent 정의 또는 `.claude/settings.json` 에 ACL.
+4. **Single Project A** — workspace 의 Project number 가 `.context/services.json` 에 (또는 `.claude/hooks/.project-cache.json`). 자식 service repo 의 issue 가 add 될 때 같은 Project 에 join.
+5. **Cross-review 트리거 시점** — subagent "done" 보고 직후 master 가 `/cross-review --commit <sha>` 호출. subagent 자체가 self-review X.
+
+## Why
+- master 가 직접 sibling code 만지면 subagent context isolation 효과 X
+- 한 vertical 의 모든 작업이 단일 Project A 에 모이지 않으면 cross-repo kanban 시야 끊김
+
+## How to apply
+- 사용자가 "FE 작업 좀" 발화 → master 는 frontend-dev subagent spawn
+- 작업 결과는 sibling repo 의 commit. master 는 그 commit SHA 받아 cross-review
+- 새 service repo 추가는 master 가 `/setup --kind=service --workspace=$PWD <name>` 호출 (직접 gh create X)
+```
+
+**MEMORY.md 인덱스 갱신**: 7 파일 한 줄씩 추가.
+
+### Phase WS-5 — Agent instructions (`AGENTS.md`, `CODEX.md`, `CLAUDE.md`)
+
+Workspace 는 Claude 전용 repo 가 아니라 **model-neutral master workspace** 여야 한다. 따라서 세 파일을 모두 생성한다:
+
+- `AGENTS.md` — Codex/agent 공통 세션 부트스트랩 + workspace contract
+  - 소스: `templates/codex-md/AGENTS.workspace.template.md`
+- `CODEX.md` — Codex master 세션용 실행 가이드
+  - 소스: `templates/codex-md/CODEX.workspace.template.md`
+- `CLAUDE.md` — Claude Code skill/Agent Teams/View용 가이드
+  - 아래 workspace 변종을 생성
+
+Codex 는 Claude slash skill 을 직접 실행하지 않는다. 대신 `AGENTS.md`/`CODEX.md` 가 `.claude/skills/*/SKILL.md` 를 executable specification 으로 참조한다. 이후 공통 script 가 생기면 Claude skill 과 Codex command surface 는 그 script 를 호출하는 thin wrapper 로 유지한다.
+
+Codex 가 issue/start/branch/commit/finish/release-check lifecycle 을 직접 실행할 수 있도록 공통 command 를 복사한다:
+
+```bash
+mkdir -p scripts
+cp "$DEV_WORKSPACE/scripts/codex-workflow.ps1" scripts/codex-workflow.ps1
+```
+
+Service Mode Phase 3 의 5 섹션 + 다음 workspace-only 섹션 추가:
+
+```markdown
+## 이 repo 는 master workspace
+
+이 repo 는 application code 가 아니라 **master orchestrator** 다. 실제 BE/FE/CLI 는 sibling repo 들 (`.context/services.json` 참조).
+
+### Sibling layout
+$SIBLING_BASE/
+├── $WORKSPACE_NAME/        ← 여기
+├── <service-1>/
+├── <service-2>/
+└── ...
+
+### Master Workflow 4 phase
+
+A. **Design** — milestone scope draft → `/milestone` skill 이 codex 와 dialog → 확정
+B. **Execution** — issue 분석 → subagent (frontend-dev / backend-dev / ...) delegation → sibling repo 에서 작업
+C. **Review** — subagent "done" → master 가 `/cross-review --commit <sha>` 자동 트리거 → critical fix loop
+D. **Release** — milestone 완료 시 `/release vX.Y.0`
+
+자세한 룰: `memory/feedback-master-workspace-orchestration.md`
+
+### Sibling service repo 작업 룰
+
+- **이 workspace 에서 sibling code 직접 편집 금지** — subagent delegation 필수
+- Master 는 read-only context 수집만. 편집은 subagent
+- 새 service 추가: `/setup --kind=service --workspace=$PWD <service-name>`
+- service registry: `.context/services.json` (master 가 자동 갱신)
+
+### Subagent routing (description-based auto-route)
+
+`.claude/agents/*.md` 의 description 에 "MUST be invoked when ..." 패턴. master 가 작업 분석 → 매칭되는 subagent spawn.
+```
+
+### Phase WS-6 — Master workflow skills install
+
+workspace 의 `.claude/skills/` 에 master 가 사용할 skill 들 복사. **이 skill 들은 sibling service repo 에는 install 하지 않는다** (workspace 만 master).
+
+```bash
+mkdir -p .claude/skills
+for skill in cross-review issue milestone release hotfix setup; do
+  # dev-workspace 의 reference impl 에서 복사 (또는 templates/claude-config/skills/)
+  cp -r "$DEV_WORKSPACE/.claude/skills/$skill" .claude/skills/ 2>/dev/null \
+    || cp -r "$DEV_WORKSPACE/templates/claude-config/skills/$skill" .claude/skills/
+done
+```
+
+`/setup` 자체도 복사 — workspace 가 자식 service 를 추가할 때 자기 안에서 `/setup --kind=service` 호출 가능.
+
+### Phase WS-7 — `.claude/agents/` 스캐폴딩 (template instantiation)
+
+```bash
+mkdir -p .claude/agents
+```
+
+Layer 2 templates 를 변수 치환해서 Layer 3 instance 로 deploy. **Templates 위치**: `templates/claude-config/agents/` (3 templates + README).
+
+**사용자 Q&A 로 수집할 변수** (workspace mode 의 Phase WS-1 또는 별도 step 에서):
+
+| 변수 | 설명 | 예 (cir-cti 기준) |
+|---|---|---|
+| `${WORKSPACE_NAME}` | workspace 이름 (suffix `-workspace` 없이) | `cir-cti` |
+| `${FE_REPO_NAME}` / `${BE_REPO_NAME}` | service repo 이름 | `cir-cti-fe` / `cir-cti-be` |
+| `${FE_REPO_PATH}` / `${BE_REPO_PATH}` | service repo 상대 경로 | `../cir-cti-fe` / `../cir-cti-be` |
+| `${FE_STACK_KEYWORDS}` / `${BE_STACK_KEYWORDS}` | stack 설명 | `React/Vite/TS` / `Kotlin/Spring/GraphQL` |
+| `${FE_BUILD_VERIFY}` / `${BE_BUILD_VERIFY}` | 검증 명령 | `npx tsc --noEmit && npx vite build` / `./gradlew build` |
+| `${DB_MIGRATION_TOOL}` | 마이그레이션 도구 | `Flyway` |
+| `${DOMAIN_NAME}` | 도메인 이름 | `CTI` |
+| `${DOMAIN_KEYWORDS_UI}` / `${DOMAIN_KEYWORDS_API}` | trigger 키워드 | `UI / dashboard / page / component` / `API / endpoint / GraphQL schema / STIX schema` |
+| `${DOMAIN_ENTITY_HINTS}` | BE 도메인 entity 예시 | `Indicator / Observable / Relationship (STIX 2.1)` |
+| `${DOMAIN_REFERENCES}` | 외부 reference URL | `https://github.com/OpenCTI-Platform/opencti` |
+| `${EXTRA_NOTES}` | 프로젝트 특화 주의 | (선택) |
+
+**Deploy 절차**:
+
+```bash
+TEMPLATES_DIR="${DEV_WORKSPACE}/templates/claude-config/agents"
+DEST=".claude/agents"
+
+# 변수는 위 Q&A 에서 채워졌다고 가정 — envsubst 또는 sed 로 치환
+for tpl in fe-developer be-developer infra-developer; do
+  case "$tpl" in
+    fe-developer)   out_name="frontend-dev.md" ;;
+    be-developer)   out_name="backend-dev.md" ;;
+    infra-developer) out_name="infra-dev.md" ;;
+  esac
+  envsubst < "$TEMPLATES_DIR/${tpl}.template.md" > "$DEST/${out_name}"
+done
+```
+
+**Skip 옵션** — Q&A 에서 "FE 없음" / "BE 없음" 선택 시 그 template 만 skip. infra-dev 는 항상 deploy.
+
+**Description 강도** — template 의 `description:` 라인 은 `MUST be invoked when ...` 패턴 + 구체 trigger 키워드 list. auto-routing 정확도가 여기서 결정됨. 변수 치환 후 description 이 그 프로젝트만의 독특한 trigger 가지도록.
+
+**`additionalDirectories`** — Phase WS-6 의 settings.json deploy 시점에 `${FE_REPO_PATH}`, `${BE_REPO_PATH}` 가 들어감. subagent context 가 inherit (검증됨 — frontend-dev throwaway test).
+
+**Layered Subagent Model 전체 설명**은 `templates/claude-config/agents/README.md` 참조 (Layer 1: generic role / Layer 2: stack template / Layer 3: project instance).
+
+### Phase WS-8 — `.github/` templates
+
+Service Mode Phase 4 와 동일 (PR template + 4 issue template + config.yml). workspace 자체 repo 에 install. 단 PR template 의 `Cross-repo impact` 섹션은 workspace 에서 핵심 — sibling service repo 영향 모두 체크.
+
+### Phase WS-9 — Labels + Milestones
+
+Service Mode Phase 5 와 동일 — workspace repo 자체에만 install. 자식 service repos 는 후속 `/setup --kind=service` 가 각자 repo 에 동일 label set 복제.
+
+### Phase WS-10 — **Single Project A 생성**
+
+```bash
+PROJECT_NUM=$(gh project create --owner "$OWNER" --title "$WORKSPACE_NAME" --format json | jq -r '.number')
+echo "✓ Project #$PROJECT_NUM created (https://github.com/users/$OWNER/projects/$PROJECT_NUM)"
+
+# Custom fields
+gh project field-create $PROJECT_NUM --owner "$OWNER" --name "Series" --data-type SINGLE_SELECT --single-select-options "$(IFS=,; echo "${SERIES[*]}")"
+gh project field-create $PROJECT_NUM --owner "$OWNER" --name "Track" --data-type SINGLE_SELECT --single-select-options "frontend,backend,infra,docs,perf"
+gh project field-create $PROJECT_NUM --owner "$OWNER" --name "Priority" --data-type SINGLE_SELECT --single-select-options "P0-critical,P1-high,P2-medium,P3-low"
+gh project field-create $PROJECT_NUM --owner "$OWNER" --name "Validation Status" --data-type SINGLE_SELECT --single-select-options "Not Started,In Progress,Pending User Verification,Verified,Failed Validation,Released"
+
+# Project number 를 services.json + context.json 에 기록
+jq --arg n "$PROJECT_NUM" '. + {projectNumber: ($n | tonumber), projectOwner: "'$OWNER'"}' .context/services.json > .context/services.json.tmp \
+  && mv .context/services.json.tmp .context/services.json
+```
+
+→ 후속 `/setup --kind=service --workspace=$PWD` 가 이 project number 를 lookup → service repo 의 issue 가 같은 Project 에 join.
+
+### Phase WS-11 — Git hooks + Claude Code hooks + (옵션) GitHub Action
+
+Service Mode Phase 7/8/10 와 동일 install:
+
+- `.githooks/{commit-msg, post-commit}` (templates/githooks/)
+- `git config core.hooksPath .githooks`
+- `.claude/hooks/*` (check-commit-issue.sh, check-git-branch.sh, todowrite-issue-sync.sh, todowrite-issue-validate.sh, post-commit-board-sync.sh, bootstrap-project-cache.sh, check-no-raw-issue-create.sh)
+- `.claude/settings.json` — PreToolUse/PostToolUse hooks 등록 (templates/claude-config/settings.template.json)
+- `.claude/settings.local.json` — gitignored allow-list (templates/claude-config/settings-local.template.json)
+- (strict 이상) `.github/workflows/pr-issue-check.yml` (Service Mode Phase 8)
+
+### Phase WS-12 — Verification report + next steps
+
+```
+✅ /setup --kind=workspace 완료
+
+생성된 workspace 인프라:
+- repo: $OWNER/$WORKSPACE_NAME (sibling base: $SIBLING_BASE)
+- .context/: plan.json + 2 milestones + services.json (empty)
+- .claude/skills/: cross-review, issue, milestone, release, hotfix, setup (6)
+- .claude/agents/: frontend-dev, backend-dev, infra-dev (base scaffolding)
+- .claude/hooks/: 7 hooks (commit-issue, branch, todowrite-sync/validate, post-commit board, bootstrap, no-raw-issue)
+- Memory feedback: 7 files (6 standard + master-workspace-orchestration)
+- AGENTS.md / CODEX.md: Codex master workspace surface
+- scripts/codex-workflow.ps1: Codex issue/start/branch/commit/finish/release-check command
+- CLAUDE.md: service mode 5 섹션 + master workflow 4 phase + sibling rules
+- .github/: PR template + 4 issue templates + (strict 이상) pr-issue-check action
+- Labels / Milestones: workspace repo 자체에 install
+- Single Project A: #$PROJECT_NUM (owner: $OWNER) — 자식 service repos 가 join 할 Project
+- Git hooks: commit-msg + post-commit + core.hooksPath=.githooks
+
+Service registry: 비어있음 (`.context/services.json:services = []`).
+
+## 다음 단계 (master 가 채워야 함)
+
+1. **첫 sibling service repo 추가** — 각 service 마다:
+   ```
+   cd $SIBLING_BASE
+   /setup --kind=service --workspace=$WORKSPACE_DIR <service-name>
+   ```
+   이 호출이:
+   - sibling dir 에 service repo 부트스트랩 (gh repo create + .claude/.github/hooks)
+   - workspace 의 .context/services.json 에 entry 추가
+   - service repo 의 issue 가 Single Project A (#$PROJECT_NUM) 에 join
+
+2. **첫 milestone codex dialog** — 현재 milestone scope 확정:
+   ```
+   /milestone $CURRENT_MILESTONE
+   ```
+   codex exec 와 dialog 통해 issues / dependencies / 추정 draft → 사용자 confirm → milestone 파일 채움.
+
+3. **GitHub branch protection** (manual, UI):
+   - $OWNER/$WORKSPACE_NAME → Settings → Branches → Add rule on `main`
+   - Require PR + status check (pr-issue-check) + linear history + no force push
+
+4. **첫 issue 생성** — `/issue <description>` 또는 milestone codex dialog 가 일괄 생성
+```
+
+---
+
+## Service Mode — default
+
+`--kind=service` (또는 flag 생략) 일 때의 phase 들. workspace 가 있으면 (`--workspace=<path>` flag) 부모 Project A 에 join, 없으면 standalone.
+
+### Workspace-aware variant (`--workspace=<path>`)
+
+자식 service repo 부트스트랩 모드. workspace mode 가 만든 인프라를 상속하고, 신규 Project 생성하는 대신 부모 Project A 에 join. workspace dir 에서 호출 권장 — 예: `cd ~/Documents/dev/cir-cti-workspace; /setup --kind=service --workspace=$PWD cir-cti-fe`.
+
+**Pre-conditions** (verify Phase 0 전):
+- `$WS_PATH` 디렉토리 존재 + git repo
+- `$WS_PATH/.context/services.json` 존재 + 안에 `projectNumber` field
+- `$WS_PATH/.context/context.json` 의 `kind == "workspace"` (안전 검사 — service repo 를 workspace 로 오인 방지)
+
+**Sibling path 결정**:
+```bash
+SIBLING_PATH="$(dirname "$WS_PATH")/$SERVICE_NAME"
+# 예: WS_PATH=/Users/x/dev/cir-cti-workspace, SERVICE_NAME=cir-cti-fe
+#  → SIBLING_PATH=/Users/x/dev/cir-cti-fe
+```
+
+**Sibling 상태 분기** (Phase 0.5):
+- `$SIBLING_PATH/.git` 존재 → 그대로 사용 (in-place install). cd 해서 진행.
+- `$SIBLING_PATH` 존재 + 비어있음 → `gh repo create $OWNER/$SERVICE_NAME --private --clone` (or `git init`)
+- `$SIBLING_PATH` 존재 + 비어있지 않음 + git X → **에러**, 사용자가 정리해야 함
+- `$SIBLING_PATH` 부재 + gh 에 repo 존재 → `gh repo clone $OWNER/$SERVICE_NAME $SIBLING_PATH`
+- `$SIBLING_PATH` 부재 + gh 에도 repo 없음 → `gh repo create $OWNER/$SERVICE_NAME --private --clone` (parent dir 로 cd 먼저)
+
+**Phase 변경 매트릭스** (standalone 대비):
+
+| Phase | Standalone | --workspace=<path> |
+|---|---|---|
+| 0 — Pre-flight | git repo / origin 확인 | + $WS_PATH validate (위 Pre-conditions). + Phase 0.5 (sibling 분기). 끝나면 `cd $SIBLING_PATH` |
+| 1 — Q&A | 6 questions Q1-Q6 | **service-only Q&A**: 이름 (positional arg 또는 ask) / role (frontend/backend/infra/cli/...) / stack 힌트 (선택). 시리즈 / milestone / 강제 layer 는 workspace 에서 상속 (`cat $WS_PATH/.context/plan.json`) |
+| 2 — Memory | 5 files 작성 | **SKIP** — 부모 workspace memory 가 source of truth. 자식 service repo 는 자체 memory 디렉토리 X |
+| 3 — Agent instructions | full `CLAUDE.md` | **service-flavor** `AGENTS.md` + `CODEX.md` + `CLAUDE.md`: "이 repo 는 service repo, master 는 $WS_PATH" + commit/issue 컨벤션 + "구조/마일스톤 결정은 workspace 에서". 시리즈 정체성 표는 workspace 에서 복사 |
+| 4 — .github/ templates | PR + 4 issue | 동일. **Cross-repo impact** 섹션에 workspace + sibling services 자동 채움 |
+| 5 — Labels + Milestones | 자기 repo install | 동일 — service repo 자체에도 동일 label set + 부모와 같은 milestone (cross-repo issue mirroring) |
+| 6 — Project create | 신규 Project 생성 | **SKIP**. 대신 `$WS_PATH/.context/services.json` 에서 `projectNumber` + `projectOwner` 읽어 `.claude/hooks/.project-cache.json` 채움. issue 생성 시 자동으로 그 Project 에 join. |
+| 7 — commit-msg hook | install | 동일 |
+| 8 — GitHub Action | install (strict 이상) | 동일 |
+| 9 — Branch protection | manual 가이드 | 동일 |
+| 10 — Claude hooks | install | 동일 — 단 bootstrap-project-cache.sh 가 부모 workspace 의 projectNumber/owner 사용 |
+| 11 — Kanban 마이그레이션 | optional | **SKIP** (workspace 책임) |
+| 12 — Verification | 자기 repo 요약 | + workspace `.context/services.json` 에 entry 추가 + workspace 에서 commit (아래 참조) |
+
+**Cross-repo manifest write** (Phase 12 의 핵심 — 부모 workspace 갱신):
+
+```bash
+# 부모 workspace 의 services.json 에 entry 추가, 거기서 commit
+cd "$WS_PATH"
+
+# entry 가 이미 있으면 status 만 갱신, 없으면 push
+node -e '
+  const fs = require("fs");
+  const path = ".context/services.json";
+  const m = JSON.parse(fs.readFileSync(path));
+  const name = process.env.SERVICE_NAME;
+  const existing = m.services.findIndex(s => s.name === name);
+  const entry = {
+    name,
+    gh: process.env.OWNER + "/" + name,
+    role: process.env.ROLE,
+    localPath: "../" + name,
+    status: "cloned"
+  };
+  if (existing >= 0) m.services[existing] = entry;
+  else m.services.push(entry);
+  fs.writeFileSync(path, JSON.stringify(m, null, 2) + "\n");
+' 
+
+git add .context/services.json
+git commit -m "chore(services): register $SERVICE_NAME ($ROLE) — Refs #<workspace-tracking-issue>"
+```
+
+→ 이후 master agent 가 workspace 세션 시작 시 services.json read → sibling 의 `localPath` 가 자동으로 subagent `additionalDirectories` 에 추가됨 (master 가 `.claude/settings.json` 갱신, 또는 agent frontmatter 동적 보강).
+
+**Workspace 안 issue 와의 관계**:
+- 자식 service repo 의 issue 는 자기 repo 에서 `gh issue create` 로 생성 (자기 milestone + labels)
+- 자동으로 Single Project A 에 join (project number 가 hook cache 에 있어서 todowrite-issue-sync.sh 가 mapping)
+- 한 user-visible 의미 단위가 multi-repo 변경 → workspace 에 master issue + 각 service repo 에 자식 issue (cross-reference)
+
+---
+
+### Phase 0 — Pre-flight checks
 
 순서대로 실행하고 실패하면 사용자에게 알림 + 멈춤.
 
@@ -56,7 +570,7 @@ echo "✓ Repo: $OWNER/$REPO"
 
 ---
 
-## Phase 1 — Interactive Q&A (사용자 결정 필요)
+### Phase 1 — Interactive Q&A (사용자 결정 필요)
 
 `AskUserQuestion` 으로 다음을 묻고 답을 변수에 저장. 한 번에 모두 묻지 말고 의미 단위로 그룹화.
 
@@ -133,7 +647,7 @@ echo "✓ Repo: $OWNER/$REPO"
 
 ---
 
-## Phase 2 — Memory feedback 4 + 1 건 작성
+### Phase 2 — Memory feedback 4 + 1 건 작성
 
 사용자 home 의 `~/.claude/projects/<project-encoded-path>/memory/` 에 (또는 프로젝트 `.claude/memory/`) 4 + 1 파일 생성. 내용은 [Phase 1 답] 으로 채움.
 
@@ -357,8 +871,8 @@ type: feedback
 | 릴리즈된 phase 1줄 요약 | memory/plan-archive-released.md |
 | 릴리즈 detail | git tag + git log |
 | 아키텍처 결정 / 절대 규칙 | CLAUDE.md + memory |
-| API 계약 / 공유 타입 | context/integrated-context.json (변경은 issue 워크플로) |
-| 현재 시리즈 manifest | context/plan.json (~50 라인 manifest only) |
+| API 계약 / 공유 타입 | .context/integrated-context.json (변경은 issue 워크플로) |
+| 현재 시리즈 manifest | .context/plan.json (~50 라인 manifest only) |
 
 plan.json 의 task-level detail 은 모두 issue 로 이전. plan.json 은 offline /
 GitHub-down 상황 대비 + Claude 시작 시 빠른 컨텍스트 로드용 manifest.
@@ -368,7 +882,7 @@ GitHub-down 상황 대비 + Claude 시작 시 빠른 컨텍스트 로드용 mani
 
 ---
 
-## Phase 3 — CLAUDE.md 자동 삽입
+### Phase 3 — CLAUDE.md 자동 삽입
 
 기존 `CLAUDE.md` 가 있으면 다음 5개 섹션을 추가 (없는 섹션만, 중복 X). 없으면 신규 생성.
 
@@ -454,7 +968,7 @@ GitHub-down 상황 대비 + Claude 시작 시 빠른 컨텍스트 로드용 mani
 
 ---
 
-## Phase 4 — `.github/` templates 생성
+### Phase 4 — `.github/` templates 생성
 
 각 repo 에 다음 파일 생성. 멀티 repo 면 모든 repo 에 동일하게.
 
@@ -721,7 +1235,7 @@ contact_links:
 
 ---
 
-## Phase 5 — Labels + Milestones (3 repo 면 모두)
+### Phase 5 — Labels + Milestones (3 repo 면 모두)
 
 ```bash
 # 공통 labels
@@ -768,7 +1282,7 @@ done
 
 ---
 
-## Phase 6 — GitHub Project + Custom fields
+### Phase 6 — GitHub Project + Custom fields
 
 ```bash
 # Project 생성
@@ -786,7 +1300,7 @@ gh project field-create $PROJECT --owner "$OWNER" --name "Validation Status" --d
 
 ---
 
-## Phase 7 — Git commit-msg hook (standard 이상)
+### Phase 7 — Git commit-msg hook (standard 이상)
 
 각 repo 에 native git hook 또는 Husky 설정.
 
@@ -830,7 +1344,7 @@ git config core.hooksPath .githooks
 
 ---
 
-## Phase 8 — GitHub Action (strict 이상)
+### Phase 8 — GitHub Action (strict 이상)
 
 `.github/workflows/pr-issue-check.yml`:
 
@@ -859,7 +1373,7 @@ jobs:
 
 ---
 
-## Phase 9 — Branch protection 가이드 (strict, manual)
+### Phase 9 — Branch protection 가이드 (strict, manual)
 
 `gh api` 로 protection rule 자동 설정 가능하지만 admin token 필요. 사용자에게 안내:
 
@@ -884,7 +1398,7 @@ multi-repo 면 모든 repo 에 동일 적용.
 
 ---
 
-## Phase 10 — Claude Code Hooks (paranoid)
+### Phase 10 — Claude Code Hooks (paranoid)
 
 두 hook 을 `.claude/settings.json` 에 등록 — PreToolUse (commit issue 검증) + PostToolUse (todo→issue Status 자동 sync).
 
@@ -957,7 +1471,7 @@ TodoWrite 의 todo `in_progress` 진입 시 GitHub Project Status field 를 "In 
 
 ### 10d. `.claude/hooks/bootstrap-project-cache.sh` (cache 초기화)
 
-`context/plan.json` 의 `sourceOfTruth.kanban` URL 에서 owner / project number 파싱 → `gh api graphql` 로 Project ID + Status field ID + 옵션 ID 조회 → `.claude/hooks/.project-cache.json` 저장. todowrite-issue-sync.sh 가 처음 실행 시 자동 호출.
+`.context/plan.json` 의 `sourceOfTruth.kanban` URL 에서 owner / project number 파싱 → `gh api graphql` 로 Project ID + Status field ID + 옵션 ID 조회 → `.claude/hooks/.project-cache.json` 저장. todowrite-issue-sync.sh 가 처음 실행 시 자동 호출.
 
 cir-forensic 의 `.claude/hooks/bootstrap-project-cache.sh` 가 reference impl. 새 프로젝트에 그대로 복사.
 
@@ -987,7 +1501,7 @@ cir-forensic 의 `.claude/hooks/bootstrap-project-cache.sh` 가 reference impl. 
 
 ---
 
-## Phase 11 — 기존 kanban 마이그레이션 (선택)
+### Phase 11 — 기존 kanban 마이그레이션 (선택)
 
 Q6 에서 yes 선택 시:
 
@@ -1002,7 +1516,7 @@ Q6 에서 yes 선택 시:
 
 ---
 
-## Phase 12 — Verification report
+### Phase 12 — Verification report
 
 마지막에 출력:
 

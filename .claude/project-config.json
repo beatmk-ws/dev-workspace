@@ -1,0 +1,6 @@
+{
+  "kanban": "https://github.com/users/leeseunghyeon-eralish/projects/6",
+  "milestonePrefix": "v",
+  "currentSeries": "v0.9",
+  "notes": "GitHub Project: 'Dev Workspace' (#6). 모든 phase issue 는 v<series>.0 milestone 에 attach. /milestone skill 이 자동 attach."
+}

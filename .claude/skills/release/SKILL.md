@@ -87,10 +87,16 @@ if [[ "$CURRENT_BRANCH" != "$TAG" && "$CURRENT_BRANCH" != "main" ]]; then
   # AskUserQuestion: yes / cancel
 fi
 
-# multi-repo 감지 — context/plan.json 의 sourceOfTruth.tasks 에서 multi-repo URL 추출
-if [[ -f context/plan.json ]] && grep -q "{dashboard,be,container}" context/plan.json; then
-  IS_MULTI_REPO=true
-  echo "Multi-repo project detected"
+# multi-repo 감지 — new plan structure: .context/services.json 의 services array
+IS_MULTI_REPO=false
+if [[ -f .context/services.json ]]; then
+  SERVICE_COUNT=$(jq -r '.services // [] | length' .context/services.json 2>/dev/null)
+  [[ "$SERVICE_COUNT" -gt 0 ]] && {
+    IS_MULTI_REPO=true
+    # sibling service repos 도 release 대상에 포함 (workspace mode)
+    SIBLING_REPOS=$(jq -r '.services[] | .gh' .context/services.json)
+    echo "Multi-repo (workspace mode) — siblings: $SIBLING_REPOS"
+  }
 fi
 
 # gh auth 확인
@@ -272,20 +278,66 @@ fi
 
 ---
 
-## Phase 8 — Milestone close + plan.json + memory archive
+## Phase 8 — Milestone close + plan.json index + milestone 파일 archive + memory
+
+### 8a. GitHub milestone close (per repo)
 
 ```bash
-# Milestone close
 for repo in $REPOS; do
   MS_NUM=$(gh api "repos/$OWNER/$repo/milestones" --jq ".[] | select(.title==\"$TAG\") | .number")
   [[ -n "$MS_NUM" ]] && gh api -X PATCH "repos/$OWNER/$repo/milestones/$MS_NUM" -f state=closed
 done
-
-# plan.json: currentSeries.lastReleased 갱신
-# memory/plan-archive-released.md: 1줄 요약 추가
 ```
 
-`AskUserQuestion`: "이 release 의 1줄 요약을 alphabetical order 로 적어주세요" → memory/plan-archive-released.md 에 append.
+### 8b. plan.json index 갱신 (new structure)
+
+```bash
+SERIES_KEY=$(echo "$TAG" | sed -E 's/^(v[0-9]+\.[0-9]+)\..*/\1.x/')
+TODAY=$(date +%Y-%m-%d)
+
+node -e '
+  const fs = require("fs");
+  const p = JSON.parse(fs.readFileSync(".context/plan.json"));
+  const key = "'$SERIES_KEY'";
+  p.lastUpdated = "'$TODAY'";
+  p.lastReleased = "'$TAG'";
+  if (p.milestones[key]) {
+    p.milestones[key].status = "completed";
+    p.milestones[key].releaseTag = "'$TAG'";
+  }
+  // currentMilestone 가 막 닫은 milestone 이면 next planned 로 옮기거나 null
+  if (p.currentMilestone === key) {
+    const next = Object.entries(p.milestones).find(([k,v]) => v.status === "planned");
+    p.currentMilestone = next ? next[0] : null;
+  }
+  fs.writeFileSync(".context/plan.json", JSON.stringify(p, null, 2) + "\n");
+'
+```
+
+### 8c. per-milestone file archive
+
+```bash
+MS_FILE=$(jq -r ".milestones[\"$SERIES_KEY\"].file // empty" .context/plan.json)
+[ -n "$MS_FILE" ] && node -e '
+  const fs = require("fs");
+  const f = ".context/'$MS_FILE'";
+  const m = JSON.parse(fs.readFileSync(f));
+  m.status = "completed";
+  m.releaseTag = "'$TAG'";
+  m.completedAt = "'$TODAY'";
+  fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
+'
+```
+
+→ milestone 파일은 그대로 보존 (archive). `git mv` 등으로 옮기지 않음 — git log 가 history 임.
+
+### 8d. memory/plan-archive-released.md append
+
+`AskUserQuestion`: "이 release 의 1줄 요약을 적어주세요 (changelog 가 아닌 한 줄 정수):" → memory/plan-archive-released.md 에 append:
+
+```
+- **$TAG** ($TODAY) — <한 줄 요약>
+```
 
 ---
 
@@ -298,14 +350,14 @@ PR: $PR_URL
 Tag: $TAG (multi-repo: 3 repos tagged)
 Container: :stable + :$TAG retagged
 Stable worktree: 갱신 완료
-Milestone: closed
+Milestone: closed (gh) + .context/milestones/$SERIES_KEY.json status="completed"
 Changelog issues: $N closed
-plan.json: lastReleased 갱신
+plan.json: lastReleased="$TAG", milestones[$SERIES_KEY].status="completed"+releaseTag, currentMilestone moved
 memory/plan-archive-released.md: 1줄 요약 추가
 
 다음 사용자 manual:
 - [필요시] stable BE 재시작 (port 8086)
-- [필요시] 다음 milestone 진입 — `git checkout -b vX.Y.Z+1-name`
+- [필요시] 다음 milestone 진입 — `/milestone <next-version>` (codex cross-design 포함)
 ```
 
 ---

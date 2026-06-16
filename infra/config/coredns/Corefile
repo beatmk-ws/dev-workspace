@@ -1,27 +1,27 @@
 # CoreDNS — LAN 전용 로컬 DNS 서버
 #
 # 역할:
-#   - *.internal 도메인을 192.168.20.11로 매핑 (팀 공유 서비스 접근용)
+#   - *.internal 도메인을 10.77.90.1로 매핑 (팀 공유 서비스 접근용)
 #   - 매칭되지 않는 쿼리는 외부 DNS(1.1.1.1, 8.8.8.8)로 forward
 #
 # 팀원 설정:
-#   자기 PC의 DNS 서버 목록에 192.168.20.11 등록
+#   자기 PC의 DNS 서버 목록에 10.77.90.1 등록
 #
 # 도메인 추가/변경 시:
 #   이 파일 수정 후: docker compose --profile dns restart coredns
 
 . {
     hosts {
-        192.168.20.11 cir-forensic.internal
-        192.168.20.11 forensic.internal
-        192.168.20.11 forensic-api.internal
-        192.168.20.11 cir-pentest.internal
-        192.168.20.11 pentest.internal
-        192.168.20.11 pentest-api.internal
-        192.168.20.11 pentest-scanner.internal
-        192.168.20.11 gitlab.internal
-        192.168.20.11 keycloak.internal
-        192.168.20.11 grafana.internal
+        10.77.90.1 cir-forensic.internal
+        10.77.90.1 forensic.internal
+        10.77.90.1 forensic-api.internal
+        10.77.90.1 cir-pentest.internal
+        10.77.90.1 pentest.internal
+        10.77.90.1 pentest-api.internal
+        10.77.90.1 pentest-scanner.internal
+        10.77.90.1 gitlab.internal
+        10.77.90.1 keycloak.internal
+        10.77.90.1 grafana.internal
         fallthrough
     }
     forward . 1.1.1.1 8.8.8.8 {

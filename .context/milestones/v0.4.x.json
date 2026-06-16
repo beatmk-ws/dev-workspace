@@ -1,0 +1,16 @@
+{
+  "version": "v0.4.0",
+  "milestoneIdentity": "멀티머신 환경 + 인프라 통합 (Monitoring/Security/TOR) + Windows 마이그레이션 + 정적 빌드 배포 (phase-4-infra-consolidation)",
+  "status": "completed",
+  "releaseTag": "v0.4.0",
+  "tasks": {
+    "multi-machine-env": "Windows 하드코딩 경로 제거, .env.example 크로스플랫폼, 상대경로",
+    "monitoring-integration": "Prometheus/Grafana/Loki/Tempo/Pyroscope monitor 프로파일",
+    "security-integration": "Keycloak/Vault security 프로파일",
+    "port-strategy": "인프라 기본 포트 유지, FE(5173-5179)/BE(8081-8089) 재배정",
+    "cross-platform-hosts": "setup-hosts.sh macOS/Linux/Windows 지원",
+    "static-build-routing": "cir-forensic.localhost:8888 dashboard 정적 빌드 (Caddy file_server + SPA fallback)",
+    "opensearch-tuning": "힙 4g + bootstrap.memory_lock=true + ulimits 운영급",
+    "crlf-fix": ".gitattributes로 sh/Dockerfile/Caddyfile LF 강제 (Keycloak/Vault init script CRLF 문제 해결)"
+  }
+}

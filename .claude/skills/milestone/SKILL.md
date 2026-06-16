@@ -1,14 +1,20 @@
 ---
 name: milestone
-description: 새 milestone (vX.Y.Z 또는 phase-N-name) 시작 시 인프라 일괄 셋업 — GitHub milestone 생성 (multi-repo 동시) + 작업 브랜치 분기 + plan.json openMilestones 갱신. 새 시리즈 진입 시 정체성 확인 + 메모리 hint. 빈 arg 시 plan.json 의 next 추천 + 직접 입력 select.
+description: 새 milestone (vX.Y.Z 또는 phase-N-name) 시작 시 인프라 일괄 셋업 — codex 와 cross-design dialog 로 scope critique → GitHub milestone 생성 (multi-repo 동시) + 작업 브랜치 분기 + plan.json index + per-milestone 파일 작성. 새 시리즈 진입 시 정체성 확인. 빈 arg 시 plan.json 의 next 추천 + 직접 입력 select.
 allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 ---
 
-# `/milestone [name]` — 새 milestone + branch 시작
+# `/milestone [name]` — 새 milestone + branch 시작 + codex cross-design
 
-새 작업 단위 시작 시 매번 같은 잡일 (gh milestone create × N repos + git branch × N repos + plan.json edit + 시리즈 정체성 메모리) 자동화. `/release` 가 닫는 것의 반대 방향 — milestone 의 lifecycle start.
+새 작업 단위 시작 시:
+1. **Scope draft** — master 가 사용자와 dialog 로 issues/dependencies/estimates draft
+2. **Codex cross-design** — 외부 모델 (gpt-5) 로 critique → missing concerns / over-scoped / edge cases (self-design confirmation bias 우회)
+3. **사용자 review + 통합** — 1~3 iteration 후 확정
+4. **인프라 일괄 셋업** — gh milestone create × N repos + git branch × N repos + plan.json index + `.context/milestones/<vX.Y.x>.json` 작성
 
-**Why**: 새 minor release 진입 시 4 repo 각각 milestone 만들고 4 repo 각각 branch 만들고 plan.json 손대고... 빼먹기 쉽고 4 repo 사이에 이름 typo 도 자주. `/milestone v0.5.4` 한 번이면 끝.
+`/release` 가 닫는 것의 반대 방향 — milestone 의 lifecycle start. Master Workflow Phase A (Design) 의 자동화.
+
+**Why**: 빼먹기 쉬운 routine + master agent 의 design self-confirmation bias 둘 다 해결. Codex 가 다른 관점에서 보면 매번 1-2 개 critical miss 잡힘 (검증된 패턴 — cir-forensic v0.5.x 부터).
 
 ---
 
@@ -23,11 +29,14 @@ allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 
 옵션 flag:
 - `--no-branch` — milestone 만 생성, branch 안 만듦
-- `--description="..."` — milestone description (기본: plan.json `milestoneRefs[name]` 또는 사용자 입력)
+- `--no-cross-design` — codex critique phase 스킵 (hotfix / simple bump 또는 codex CLI 미설치 시)
+- `--cross-design-iterations=N` — 최대 codex iteration 횟수 (default: 3)
+- `--codex-model=gpt-5|gpt-4o` — codex 모델 (default: gpt-5)
+- `--description="..."` — milestone description (기본: plan.json `milestones[name].identity` 또는 사용자 입력)
 - `--repos=dashboard,be,container` — 특정 repo 만 (default: 모든 multi-repo)
 - `--from=main` — branch base (default: main)
 - `--no-confirm` — 추측값 그대로 진행 (위험)
-- `--no-plan-update` — plan.json 갱신 스킵
+- `--no-plan-update` — plan.json + milestone 파일 갱신 스킵
 
 ---
 
@@ -36,7 +45,7 @@ allowed_tools: [Bash, Read, Edit, Write, AskUserQuestion]
 ### 0a. plan.json + multi-repo 감지
 
 ```bash
-PLAN=$(cat context/plan.json 2>/dev/null)
+PLAN=$(cat .context/plan.json 2>/dev/null)
 [[ -z "$PLAN" ]] && { echo "❌ plan.json 없음. /setup 먼저 실행"; exit 1; }
 
 # multi-repo 감지
@@ -190,6 +199,151 @@ Options:
 
 ---
 
+## Phase 2.1 — Scope draft (issues + dependencies + risks)
+
+milestone 의 *내용* draft. Phase 2 가 high-level config 였다면 여기는 실제 작업 list.
+
+Master 가 사용자와 dialog:
+
+```yaml
+# 작성 중 yaml — 사용자와 함께 갱신
+milestoneName: $NAME
+identity: $IDENTITY        # Phase 1 또는 Phase 2 description
+issues:
+  - title: "[bug] parser timeout on >1GB files"
+    rationale: "사용자가 main repro 발견 — release 전 fix 필수"
+    estimate: M             # S | M | L | XL
+    track: backend          # frontend | backend | infra | docs | perf
+    priority: P1            # P0 | P1 | P2 | P3
+  - title: "[feature] retention policy editor"
+    rationale: "v0.6.x deployment day 이전 사용자에게 필요"
+    estimate: L
+    track: frontend
+    priority: P2
+dependencies:
+  - "retention policy editor needs DB migration v17 first"
+  - "parser bug fix 가 retention work 보다 먼저 (parser 가 retention 기준 적용 대상)"
+risks:
+  - "1GB+ test asset 부재 — synthetic 생성 필요 (별도 chore issue)"
+  - "retention editor UX 단순화 어려움 — design 미확정"
+estimateSum: M + L + 2x chore = ~2 weeks
+```
+
+**Dialog 패턴**:
+1. Master 가 plan.json `milestones[name].identity` + 사용자 발화 + (있으면) 이전 milestone codeReviews 를 root cause 로 issue 후보 1차 draft
+2. 사용자에게 `AskUserQuestion` 으로 "이 draft 가 맞나? 추가/제외/수정할 것?" 묻기
+3. 사용자 응답 반영 → 2 회 정도 iterate
+4. 사용자가 "이대로 codex 에 critique" 시그널 보내면 Phase 2.5 진입
+
+`--no-cross-design` flag 또는 codex CLI 미설치 시 — 이 phase 까지 끝내고 바로 Phase 3 으로.
+
+---
+
+## Phase 2.5 — Codex cross-design critique
+
+`--no-cross-design` 면 SKIP. Self-design confirmation bias 우회용 외부 모델 critique.
+
+### 2.5a. Codex CLI prereq
+
+```bash
+command -v codex >/dev/null || { echo "⚠ codex CLI 부재 — Phase 2.5 SKIP"; CROSS_DESIGN=false; }
+[ -n "$OPENAI_API_KEY" ] || codex auth status 2>&1 | grep -q "logged" || { echo "⚠ OPENAI_API_KEY 또는 codex auth 미인증 — Phase 2.5 SKIP"; CROSS_DESIGN=false; }
+```
+
+prereq 실패 시 사용자 안내 후 Phase 3 으로 (기능적 차단 X — advisory only).
+
+### 2.5b. Codex 호출
+
+```bash
+MODEL="${CODEX_MODEL:-gpt-5}"
+PROJ_CTX=$(cat .context/context.json 2>/dev/null || echo "{}")
+PLAN_IDX=$(cat .context/plan.json 2>/dev/null || echo "{}")
+LAST_MS=$(jq -r '.lastReleased // empty' <<< "$PLAN_IDX")
+LAST_MS_FILE=$(jq -r ".milestones[\"${LAST_MS}\"].file // empty" <<< "$PLAN_IDX")
+LAST_MS_DATA=""
+[ -n "$LAST_MS_FILE" ] && LAST_MS_DATA=$(cat ".context/$LAST_MS_FILE" 2>/dev/null || echo "{}")
+
+cat > /tmp/milestone-cross-design-prompt.md <<EOF
+You are a senior tech lead reviewing a milestone scope draft for a software project.
+
+Critique this draft critically. Look for:
+1. **Missing concerns** — security, perf, UX, ops, data integrity, rollback, observability, accessibility
+2. **Over-scoped issues** — single "issue" that should be split into 2-3
+3. **Wrong dependency ordering** — items that depend on others not listed first
+4. **Missing test/validation work** — no "verify" steps for the proposed changes
+5. **Underestimated efforts** — anything L that should probably be XL given the project's history
+6. **Identity drift** — items that don't fit this milestone's stated identity (suggest different series)
+7. **Risk gaps** — known historical risks not addressed
+
+Output format (be concise — bullets only, no fluff):
+- 🔴 Must-add: <missing critical concerns> — what + why
+- 🟡 Should-split: <over-scoped items> — which item + how to split
+- 🟠 Should-reorder: <dependency fixes> — A must come before B because …
+- 💭 Questions: <clarifications needed> — what to ask the master
+- ✅ Looks-fine: <what's already correct> — brief, max 3 bullets
+
+---
+
+## Draft scope
+
+\`\`\`yaml
+$DRAFT_YAML
+\`\`\`
+
+## Project context
+
+\`\`\`json
+$PROJ_CTX
+\`\`\`
+
+## Plan index
+
+\`\`\`json
+$PLAN_IDX
+\`\`\`
+
+## Last milestone (for pattern reference)
+
+\`\`\`json
+$LAST_MS_DATA
+\`\`\`
+EOF
+
+codex exec --model "$MODEL" --prompt-file /tmp/milestone-cross-design-prompt.md 2>&1 | tee /tmp/milestone-cross-design-output.md
+```
+
+Codex CLI 의 정확한 argument 가 버전마다 다를 수 있음 (cross-review SKILL.md 참조). 첫 실행 시 `codex --help` 로 검증.
+
+### 2.5c. 사용자 review + 통합
+
+Codex 응답을 사용자에게 그대로 출력. `AskUserQuestion`:
+
+```
+Question header: "Codex critique 처리"
+
+Question:
+  Codex 가 draft 를 critique 했습니다 (위 출력 참조).
+  어떻게 진행?
+
+Options:
+  - "integrate-and-rerun" — Must-add / Should-split 등을 draft 에 통합 후 codex 다시 한 번 (iteration ↑)
+  - "integrate-and-proceed" — 통합 후 Phase 3 로 (codex 추가 호출 없이)
+  - "partial-cherry-pick" — 어느 항목 적용할지 사용자가 선택
+  - "skip-and-proceed" — codex 무시, draft 그대로 Phase 3 로
+  - "abort" — milestone 셋업 중단
+```
+
+### 2.5d. Iteration cap
+
+`--cross-design-iterations=N` (default: 3). 매 iteration 마다:
+1. draft 갱신 → 사용자 confirm ("이렇게 반영해도 OK?")
+2. 다시 2.5b 호출 → 2.5c
+3. 사용자가 "integrate-and-proceed" 또는 "skip-and-proceed" 선택 또는 N 회 도달 → Phase 3
+
+Iteration 도달 시 마지막 codex 응답을 milestone 파일의 `codexDesignReview` field 에 저장 (Phase 5 에서 함께 commit). 추후 추적용.
+
+---
+
 ## Phase 3 — Milestone 생성 (per repo)
 
 ```bash
@@ -248,49 +402,130 @@ echo "✅ Working tree 가 $BRANCH_NAME 로 전환됨"
 
 ---
 
-## Phase 5 — plan.json + 메모리 갱신
+## Phase 5 — plan.json index + per-milestone file 작성
 
 `--no-plan-update` 면 스킵.
 
-### 5a. plan.json
+신 plan 구조 — `.context/plan.json` 은 manifest only (경량 index), milestone 의 상세는 `.context/milestones/<vX.Y.x>.json` 에. 자세한 룰: `memory/feedback-plan-vs-issue-source-of-truth.md`.
+
+### 5a. plan.json (index) 갱신
 
 ```bash
-# currentSeries.<series>.openMilestones 에 추가 (중복 방지)
-# 새 시리즈면 currentSeries.<series> 자체 추가 (identity / next / openMilestones / milestoneRefs)
+PLAN_PATH=".context/plan.json"
+SERIES_KEY=$(echo "$NAME" | sed -E 's/^(v[0-9]+\.[0-9]+)\..*/\1.x/')  # v0.5.4 → v0.5.x
+MS_FILE="milestones/${SERIES_KEY}.json"
+
+# milestones[$SERIES_KEY] entry 추가/갱신, currentMilestone 도 갱신
+node -e '
+  const fs = require("fs");
+  const p = JSON.parse(fs.readFileSync("'$PLAN_PATH'"));
+  const key = "'$SERIES_KEY'";
+  p.lastUpdated = new Date().toISOString().slice(0,10);
+  p.currentMilestone = key;
+  p.milestones = p.milestones || {};
+  if (!p.milestones[key]) {
+    p.milestones[key] = {
+      status: "in_progress",
+      identity: "'$IDENTITY'",
+      file: "'$MS_FILE'"
+    };
+  } else {
+    p.milestones[key].status = "in_progress";
+    // identity 가 비어있으면 보강
+    p.milestones[key].identity = p.milestones[key].identity || "'$IDENTITY'";
+  }
+  fs.writeFileSync("'$PLAN_PATH'", JSON.stringify(p, null, 2) + "\n");
+'
 ```
 
-`Edit` tool 로 plan.json 수정:
-- 기존 시리즈: `openMilestones` 배열에 `$NAME` 추가 + `milestoneRefs.$NAME` = description 추가
-- 새 시리즈: 새 key 통째로 추가
+### 5b. per-milestone file 작성
 
-### 5b. 시리즈 정체성 메모리 (새 시리즈만)
+`.context/milestones/${SERIES_KEY}.json` — Phase 2.1 draft + Phase 2.5 codex review 결과 통합:
 
-`memory/feedback-version-series-identity.md` 에 한 줄 append:
+```bash
+mkdir -p .context/milestones
+cat > ".context/$MS_FILE" <<EOF
+{
+  "version": "$NAME.0",
+  "milestoneIdentity": "$IDENTITY",
+  "status": "in_progress",
+  "createdAt": "$(date +%Y-%m-%d)",
+  "branches": ["$BRANCH_NAME"],
+  "scope": "$SCOPE_SUMMARY",
+  "issues": $ISSUES_JSON_ARRAY,
+  "decisions": $DECISIONS_JSON_ARRAY,
+  "codexDesignReview": $CODEX_REVIEW_JSON,
+  "codeReviews": {},
+  "releaseTag": null,
+  "completedAt": null
+}
+EOF
 ```
-- **$SERIES** = $IDENTITY
+
+`$ISSUES_JSON_ARRAY` — Phase 2.1 draft 의 issues array. 각 issue 는 `{n, title, status, track, priority}` (n 은 Phase 6 에서 gh issue create 후 채워짐).
+
+`$CODEX_REVIEW_JSON` — Phase 2.5 의 마지막 codex 응답 + iteration 횟수:
+```json
+{
+  "iterations": 2,
+  "model": "gpt-5",
+  "lastReview": "<codex 응답 본문>",
+  "appliedFindings": ["Must-add: rollback story for migration", "Should-split: retention editor into spec + impl"]
+}
 ```
 
-또는 `MEMORY.md` 에 새 메모리 파일 생성 (이름: `series-identity-$SERIES.md`).
+codex skip 시: `{"$note": "/milestone --no-cross-design 또는 codex CLI 미설치"}`.
+
+### 5c. 시리즈 정체성 메모리 (새 시리즈만)
+
+`IS_NEW_SERIES=true` 면 `memory/feedback-version-series-identity.md` 의 "현재 확정된 시리즈" 표에 한 행 append:
+
+```
+| $SERIES_KEY | $IDENTITY | in_progress |
+```
+
+`MEMORY.md` 인덱스에 이미 등록되어 있으면 추가 X.
 
 ---
 
-## Phase 6 — (옵션) 초기 issue seed
+## Phase 6 — Issue 일괄 생성 (Phase 2.1 draft 기반)
 
-> **⚠ 강제 룰 (v0.5.5 #43)**: initial issue seed 는 **반드시 `Skill('issue', ...)` 를 통해 생성**. raw `gh issue create` 직접 호출 금지. 이유:
+> **⚠ 강제 룰 (v0.5.5 #43)**: issue 는 **반드시 `Skill('issue', ...)` 를 통해 생성**. raw `gh issue create` 직접 호출 금지. 이유:
 > - `/issue` skill 이 Project add + Status=Todo + Series/Priority/Validation field 일괄 처리 (manifest-style)
 > - raw gh 사용 시 Project board 누락 → post-commit hook 의 In Progress 전이가 silent fail
 > - 검증 layer: `.claude/hooks/todowrite-issue-validate.sh` 가 todo 의 `#N` 존재를 PreToolUse 에서 강제 — issue 가 Project 에 없으면 다음 단계 진행 불가
 
-`AskUserQuestion`:
+Phase 2.1 draft 의 `issues:` array 가 source. 각 entry 에 대해 `/issue` skill 호출 → gh issue number 받으면 milestone 파일의 issue entry 에 `n` 채움.
+
 ```
-Question header: "초기 issue seed?"
+for each issue_draft in $ISSUES_DRAFT:
+  → Skill tool 로 `/issue` 호출 (skill name='issue', args="<title-from-draft> <body-from-rationale> --milestone=$NAME --priority=<P-from-draft> --track=<track-from-draft>")
+  → 받은 issue number 를 .context/milestones/${SERIES_KEY}.json 의 issues[i].n 에 write back
+```
+
+**Write-back 패턴**:
+```bash
+ISSUE_N=$(gh issue list --milestone "$NAME" --json number,title --jq ".[] | select(.title==\"$TITLE\") | .number")
+node -e '
+  const fs = require("fs");
+  const f = ".context/'$MS_FILE'";
+  const m = JSON.parse(fs.readFileSync(f));
+  const idx = m.issues.findIndex(i => i.title === "'$TITLE'");
+  if (idx >= 0) m.issues[idx].n = '$ISSUE_N';
+  fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
+'
+```
+
+draft 에 issue 가 없으면 (Phase 2.1 가 빈 array 였으면) — `AskUserQuestion`:
+
+```
+Question header: "Issue seed?"
 
 Question:
   $NAME milestone 에 미리 생성할 issue 가 있나?
-  (각 issue 는 description 만 받고, /issue skill 의 추측 + body 생성 그대로 사용)
 
 Options:
-  - yes (개수 입력 → 차례로 description 받음)
+  - yes (개수 입력 → 차례로 description 받음, /issue skill 사용)
   - skip — 나중에 /issue 로 추가
 ```
 
@@ -308,19 +543,23 @@ Question: "Issue $i/$N 의 description (자연어):"
 ```
 ✅ Milestone $NAME 셋업 완료
 
-  Milestone:  $NAME (multi-repo: 3 repos created)
+  Milestone:  $NAME (multi-repo: N repos created)
               https://github.com/$OWNER/$REPO/milestone/$NUM
-  Branch:     $BRANCH_NAME (3 repos pushed to origin)
+  Branch:     $BRANCH_NAME (N repos pushed to origin)
               현재 working tree = $BRANCH_NAME
-  plan.json:  currentSeries.$SERIES.openMilestones += [$NAME]
-              currentSeries.$SERIES.milestoneRefs.$NAME = "$DESCRIPTION"
-  Memory:     [새 시리즈만] $SERIES 정체성 추가
-  Initial issues: $N created (또는 0)
+  Plan index: .context/plan.json — milestones.$SERIES_KEY.status = in_progress, currentMilestone = $SERIES_KEY
+  Milestone file: .context/milestones/$SERIES_KEY.json
+                  - scope: $SCOPE_SUMMARY
+                  - issues: $ISSUE_COUNT (gh #N 매핑됨)
+                  - codexDesignReview: $ITERATIONS iterations ($MODEL)
+  Memory:     [새 시리즈만] $SERIES_KEY 정체성 추가
+  Initial issues: $N created via /issue skill
 
 다음 단계:
-  - /issue [description] 으로 작업 분해
-  - 작업 시작 → commit (Refs #N)
-  - 완료 후 /release $NAME
+  - master agent 가 issue 분석 → subagent (frontend-dev / backend-dev) 호출하여 작업
+  - 각 commit 에 Refs #N (진행 중) / 마지막 Closes #N
+  - subagent "done" 보고 직후 `/cross-review --commit <sha>` 자동 트리거 (Master Workflow Phase C)
+  - 모든 issue 완료 시 `/release $NAME` (Master Workflow Phase D)
 ```
 
 ---

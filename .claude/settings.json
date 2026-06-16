@@ -1,38 +1,72 @@
 {
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "$comment": "Agent Teams experimental — v0.9.x roadmap 의 master workspace 실험. Claude Code 2.1.32+. 기본 Agent + worktree isolation 으로 안 되는 inter-agent coordination 케이스 (subagent 간 negotiation/messaging) 에 사용. divide-and-conquer 만이면 plain Agent 가 더 가벼움."
+  },
   "permissions": {
     "allow": [
-      "Bash(git checkout *)",
-      "Bash(git pull *)",
-      "Bash(git merge --no-ff feature/phase-4-infra-consolidation -m ' *)",
-      "Bash(git tag *)",
-      "Bash(git push *)",
-      "Bash(curl -s -o /dev/null -w \"Status: %{http_code}\\\\n\" http://192.168.20.11:8929/)",
-      "Bash(curl -s -o /dev/null -w \"Sign-in page: %{http_code}\\\\n\" http://192.168.20.11:8929/users/sign_in)",
-      "Bash(curl -sL http://192.168.20.11:8929/help)",
-      "Bash(MSYS_NO_PATHCONV=1 docker exec gitlab cat /opt/gitlab/embedded/service/gitlab-rails/VERSION)",
-      "Bash(MSYS_NO_PATHCONV=1 docker exec gitlab cat /opt/gitlab/version-manifest.txt)",
-      "Bash(git stash *)",
-      "Bash(git merge --no-ff feature/phase-5-gitlab -m ' *)",
-      "Edit(~/.claude/skills/setup/**)",
-      "Bash(docker volume *)",
-      "Bash(wsl -d Ubuntu -- bash -c \"ss -tlnp 2>/dev/null | head -20 ; echo '---' ; which gitlab-ctl gitlab-rake 2>&1 | head -3 ; echo '---' ; ls /etc/gitlab 2>&1 | head -5\")",
-      "PowerShell(Get-Process -Id 203316 -ErrorAction SilentlyContinue)",
-      "PowerShell(Get-NetTCPConnection -LocalPort 80 -State Listen)",
-      "Bash(wsl -d Ubuntu -- bash -c \"grep -E '^external_url|^nginx\\\\[' /etc/gitlab/gitlab.rb 2>&1 | head -10\")",
-      "Bash(wsl -d Ubuntu -- bash -c \"sudo gitlab-ctl status 2>&1 | head -15\")",
-      "Bash(wsl -d Ubuntu -- bash -c \"sudo ss -tlnp 2>/dev/null | grep ':80 '\")",
-      "Bash(wsl -d Ubuntu -- bash -c \"ip -4 addr show eth0 2>&1 | grep inet\")",
-      "Bash(wsl -d Ubuntu -u root -- bash -c \"gitlab-ctl stop 2>&1 | tail -20\")",
-      "Bash(wsl -d Ubuntu -u root -- bash -c \"systemctl list-unit-files 2>/dev/null | grep -i gitlab ; echo '---' ; ls /etc/init.d/ 2>&1 | grep -i gitlab ; echo '---' ; cat /etc/wsl.conf 2>&1 | head -10\")",
-      "Bash(wsl -d Ubuntu -u root -- bash -c ' *)",
-      "Bash(SCANNER_IMAGE_TAG=dev docker compose --profile scanner up -d --build)",
-      "Bash(curl -sk -o /dev/null -w \"  https://cir-pentest.internal:8443/    -> %{http_code}\\\\n\" --resolve \"cir-pentest.internal:8443:127.0.0.1\" https://cir-pentest.internal:8443/)",
-      "Bash(curl -sk -o /dev/null -w \"  https://cir-forensic.internal:8443/  -> %{http_code}\\\\n\" --resolve \"cir-forensic.internal:8443:127.0.0.1\" https://cir-forensic.internal:8443/)",
-      "Bash(curl -s -o /dev/null -w \"  http://pentest.localhost/             -> %{http_code}\\\\n\" http://pentest.localhost/)",
-      "Bash(curl -sI http://pentest.localhost/)"
+      "Bash(git *)",
+      "Bash(gh *)",
+      "Bash(curl *)",
+      "Bash(docker *)",
+      "Bash(docker compose *)",
+      "Bash(wsl *)",
+      "Bash(cp *)",
+      "Bash(mv *)",
+      "Bash(mkdir *)",
+      "Bash(chmod *)",
+      "Bash(find *)",
+      "Bash(ls *)",
+      "Bash(echo *)",
+      "Bash(cat *)",
+      "Bash(diff *)",
+      "Bash(grep *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(sed *)",
+      "Bash(awk *)",
+      "Bash(node *)",
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(bash *)",
+      "Bash(./gradlew *)",
+      "Bash(./mvnw *)",
+      "Bash(MSYS_NO_PATHCONV=* *)",
+      "Bash(SCANNER_IMAGE_TAG=* *)",
+      "Bash(KANBAN_URL=* *)",
+      "PowerShell(Get-* *)",
+      "PowerShell(Test-* *)",
+      "PowerShell(Resolve-* *)",
+      "Edit(~/.claude/skills/**)",
+      "Edit(~/.claude/**)",
+      "Edit(/.claude/skills/setup/**)",
+      "Edit(/.claude/skills/milestone/**)",
+      "Edit(/.claude/skills/issue/**)",
+      "Edit(/.claude/skills/release/**)",
+      "mcp__analytics-dashboard__list-dashboards",
+      "mcp__analytics-dashboard__get-dashboard",
+      "mcp__analytics-dashboard__render-dashboard",
+      "mcp__analytics-dashboard__list-metrics",
+      "mcp__analytics-dashboard__get-active-alerts"
+    ],
+    "deny": [
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git reset --hard*)",
+      "Bash(git branch -D main*)",
+      "Bash(git branch -D master*)"
     ],
     "additionalDirectories": [
-      "c:\\Users\\erako\\.claude\\skills"
+      "c:\\Users\\erako\\.claude\\skills",
+      "c:\\Users\\erako\\.claude\\skills\\cross-review",
+      "c:\\Users\\erako\\Documents\\lab",
+      "C:\\Users\\erako\\.claude\\projects\\c--Users-erako-Documents-dev-dev-workspace",
+      "c:\\Users\\erako\\Documents\\dev\\cir-cti-workspace\\.claude"
     ]
   },
   "hooks": {
@@ -45,9 +79,55 @@
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-git-branch.sh\"",
             "if": "Bash(git *)",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-commit-issue.sh\"",
+            "if": "Bash(git commit*)",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-no-raw-issue-create.sh\"",
+            "if": "Bash(gh issue create*)",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-validate.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "TodoWrite",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/todowrite-issue-sync.sh\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/post-commit-board-sync.sh\"",
+            "if": "Bash(git commit*)",
+            "timeout": 60
           }
         ]
       }
     ]
-  }
+  },
+  "$comment": "권한 패턴은 broad wildcard 위주. 좁은 패턴이 누적되면 매 param 변경마다 재승인 발생. 새 명령 승인 시 Always allow with broader pattern 옵션 선택 권장. 위험한 destructive 작업 (e.g., rm -rf, force-push) 은 명시적으로 빼고 매번 confirm."
 }

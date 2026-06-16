@@ -1,0 +1,18 @@
+# Enforce LF line endings for shell scripts and config files
+# Docker / bash on Windows require LF — CRLF causes parse errors
+# (특히 .githooks/, .claude/hooks/ 의 *.sh — autocrlf 변환 시 hook 전체 깨짐)
+
+*.sh          text eol=lf
+*.bash        text eol=lf
+Dockerfile    text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+Caddyfile     text eol=lf
+*.hcl         text eol=lf
+*.conf        text eol=lf
+
+# Git hooks (no extension)
+.githooks/commit-msg     text eol=lf
+.githooks/post-commit    text eol=lf
+.githooks/pre-commit     text eol=lf
+.githooks/pre-push       text eol=lf

@@ -1,0 +1,19 @@
+{
+  "$usage": "Per-milestone 상세 plan. 현재 마일스톤 작업 시 master + subagent 가 load. .context/plan.json (index) + 이 파일 만 load — 다른 마일스톤은 load 금지 (context 비용 절감).",
+  "version": "v0.1.0",
+  "milestoneIdentity": "${MILESTONE_V01_IDENTITY}",
+  "status": "in_progress",
+  "createdAt": "${TODAY}",
+  "branch": "v0.1.0-bootstrap",
+  "scope": "${MILESTONE_V01_SCOPE}",
+  "issues": [],
+  "decisions": [],
+  "codexDesignReview": {
+    "$note": "/milestone skill 이 codex 와 design dialog 수행 시 round 별 findings 누적. 새 milestone 생성 시 비어있음."
+  },
+  "codeReviews": {
+    "$note": "각 issue 완료 시 master 가 codex review 결과 저장. key = issue#, value = { commit, findings[], appliedFixes[] }"
+  },
+  "releaseTag": null,
+  "completedAt": null
+}

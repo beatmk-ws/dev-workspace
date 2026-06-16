@@ -18,8 +18,10 @@ Claude Code 프로젝트 초기화 템플릿 + 공유 로컬 개발 인프라 + 
 
 ## Context Files
 
-- `context/context.json` -- 프로젝트 구조, 관련 프로젝트 목록, 인프라 서비스 정보
-- `context/plan.json` -- 개발 로드맵 및 진행 상황
+- `AGENTS.md` -- Codex/agent 공통 세션 부트스트랩과 model-neutral 운영 규칙
+- `CODEX.md` -- Codex master/worker 실행 가이드
+- `.context/context.json` -- 프로젝트 구조, 관련 프로젝트 목록, 인프라 서비스 정보
+- `.context/plan.json` -- 개발 로드맵 및 진행 상황
 
 **이 파일들은 항상 최신 상태를 유지해야 합니다.**
 
@@ -52,13 +54,84 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 ### 세션 시작 시 (필수 -- 작업 전에 반드시 실행)
 
 1. 이 파일 (`CLAUDE.md`)
-2. `context/context.json`, `context/plan.json`
-3. `git status`, `git log --oneline -5`로 마지막 작업 상태 확인
-4. `plan.json` 확인: 현재 진행 중인 phase와 task 파악
-5. 작업 대상에 따라:
+2. `AGENTS.md`, `CODEX.md` (Codex/main-agent 호환 표면)
+3. `.context/context.json`
+4. **`.context/plan.json` (index)** — 마일스톤 목록 + 현재 milestone 포인터
+5. **`.context/milestones/{plan.currentMilestone}.json`** — 현재 milestone 의 상세 (이슈/결정/리뷰)
+6. `git status`, `git log --oneline -5` — 마지막 작업 상태
+7. Branch-aware 자동 감지: 현재 git branch 가 `vX.Y.Z-<slug>` 형태면 X.Y.x 가 active. `plan.json.currentMilestone` 와 다르면 사용자에게 분기 확인 prompt.
+8. 작업 대상에 따라:
    - 템플릿 작업: `templates/PROJECT-INIT.md` 읽기
    - 인프라 작업: `infra/docker-compose*.yml` 읽기
-6. 사용자에게 현재 상태 브리핑
+9. 사용자에게 현재 상태 브리핑
+
+### Context Loading 룰 (selective)
+
+**MUST load** (모든 세션):
+- `CLAUDE.md` / `AGENTS.md` / `CODEX.md` / `.context/context.json` / `.context/plan.json` (index, 경량) / `.context/milestones/{current}.json`
+
+**DO NOT load by default** (context 비용):
+- 다른 마일스톤 파일 (`.context/milestones/v0.X.x.json` for X != current)
+- subagent 정의 (`.claude/agents/*.md`) 는 master 가 routing 결정 시 description 만 참고. 본문은 호출 시 spawn 된 subagent 가 자기 정의 read
+
+**Subagent 도 동일 룰 적용** — 작업 시작 시 master 의 plan.json + current milestone 만 load. 다른 milestone 또는 sibling subagent 정의는 무관심.
+
+## Master Workflow (master agent 의 표준 절차)
+
+### A. Milestone Design (codex 협업)
+
+1. 사용자 의도 → master 가 milestone scope draft (issues + dependencies + 추정)
+2. **`/milestone` skill 호출** — draft + project context 를 `codex exec` 로 critique
+3. Codex 반환 (missing concerns / over-scoped / edge cases) → master 가 통합
+4. 사용자 review/iterate → 확정
+5. `.context/milestones/v<X.Y>.x.json` 신규 작성 + gh issue 일괄 생성 + Project board attach + plan.json index 갱신
+
+### B. Issue Execution (subagent delegation)
+
+1. master 가 issue 분석 → 어느 subagent 가 적합한지 판단 (description 기반 auto-route)
+2. **subagent 호출** (frontend-dev / backend-dev / etc.)
+3. subagent 가 자기 repo 에서 작업 → commit (`Refs #N` / `Closes #N`)
+4. `post-commit-board-sync.sh` hook 이 자동:
+   - Project Status = In Progress (Refs) / Done (Closes)
+   - `gh issue close $N` (Closes 의 경우, actual close)
+5. subagent 가 master 에게 완료 보고 (변경 파일 list + 검증 결과 + commit SHA)
+
+### C. Code Review (codex cross-review) — **auto-trigger**
+
+1. subagent 의 "done" 보고 (commit SHA + issue #N 포함) 직후 master 가 **자동 호출**:
+   ```
+   Skill('cross-review', '--commit <sha> --issue <N>')
+   ```
+2. `/cross-review` skill (Step 1 `--commit` 분기): `git show <sha>` 의 변경만 codex 에게 review 요청
+3. Skill 의 Step 6 가 findings 를 자동으로 `.context/milestones/<currentMilestone>.json` 의 `codeReviews[<N>]` 에 write
+   - format: `{commit, reviewer, findings: [...], appliedFixes: [], reviewedAt}`
+   - **Idempotent** — 같은 issue 다회 호출 시 덮어쓰기
+4. Master 가 findings 를 보고 분기:
+   - **Critical (P0-P1)** 1+ → subagent 재호출해서 fix → 새 commit → 1-3 반복 (재호출은 같은 issue)
+   - **Important (P2)** 만 → 사용자에게 critical 없음 + P2 list 보여주고 issue 완료 처리 또는 후속 issue 분리 결정
+   - **Suggestion** 만 → 진행
+5. 모든 critical 해소 후 issue truly complete 로 간주 (subagent 의 자기 self-review = confirmation bias, 신뢰 X)
+
+**스킵 조건** (auto-trigger 안 해도 되는 경우):
+- chore/docs/typo commit (`subagent 가 명시적으로 "no-review" 신호` 또는 commit 이 `chore:` prefix + 변경 < 20 줄)
+- codex CLI 부재 (Step 1 prereq 실패 — graceful skip)
+- 같은 commit 에 이미 cross-review 있음 (`codeReviews[<N>].commit == <sha>`) — 단 P0/P1 가 남아있으면 재실행
+
+이 룰을 어기면 (cross-review 안 거치고 issue close): 사용자가 검증 시 미발견 회귀 발생 risk ↑. confirmation bias = 검증된 anti-pattern.
+
+### D. Release (milestone 완료)
+
+1. milestone 의 모든 issue close + 검증 완료 시 `/release vX.Y.0` skill
+2. milestone 파일 status=completed + releaseTag 갱신
+3. plan.json index lastReleased + currentMilestone 다음 (또는 next milestone draft 시작)
+4. 모든 변경 main 으로 `--no-ff` merge + tag vX.Y.0
+
+### 워크플로 invariants
+
+- **subagent 의 직접 code review 금지** — master 가 항상 codex cross-review 트리거 (subagent self-review = confirmation bias)
+- **codex 응답 그대로 적용 X** — master 가 sanity check 후 결정 (codex 도 실수 가능)
+- **milestone 단위 file scope** — 한 commit 이 여러 milestone 의 파일 동시 수정하는 케이스 회피 (불명확한 progression)
+- **branch 이름 = milestone 표시** — `vX.Y.Z-<slug>` 의 X.Y.x 가 그 commit 의 활성 milestone (post-commit hook 이 plan.json 과 cross-check 가능)
 
 ### Context Compact 발생 시
 
@@ -73,7 +146,32 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 > **main 브랜치는 릴리즈 전용. 직접 커밋 절대 금지.**
 
 - **main**: 사용자가 릴리즈 시점을 결정하면 그때만 `--no-ff` 머지
-- **vX.Y.Z-<feature-slug>**: 모든 개발은 feature 브랜치에서 수행
+- **vX.Y.Z-<feature-slug>**: 모든 개발 branch 의 유일한 형태
+
+**Branch 이름 규칙 (mechanical enforced — `.claude/hooks/check-git-branch.sh`)**:
+
+| 케이스 | 형태 | 예 |
+|---|---|---|
+| Feature work | `vX.Y.Z-<slug>` | `v0.9.0-codex-p2-fixes`, `v0.7.0-daemon` |
+| Hotfix | `vX.Y.Z-hotfix` | `v0.5.3-hotfix` |
+| Stable worktree | `vX.Y.Z-stable` | `v0.5.3-stable` |
+| RC | `vX.Y.Z-rcN` | `v0.7.0-rc1` |
+| Milestone tag (release 시점) | `vX.Y.Z` (branch X, tag O) | `v0.7.0` (tag at main HEAD) |
+
+**금지** (`check-git-branch.sh` 가 `git checkout -b` / `git switch -c` / `git branch <name>` 검사 후 차단):
+- ❌ `feature/<...>` prefix
+- ❌ `vX.Y.Z-issue-<N>-...` (이슈 번호 슬러그 — 이슈는 commit msg 의 `Refs/Closes #N` 으로 연동)
+- ❌ bare 슬러그 (예: `random-feature`) — version prefix 필수
+
+**한 milestone 안에 여러 슬러그 branch 가능** (큰 milestone 의 review scope 분리 목적):
+- 예: v0.9.0 = `v0.9.0-master-workspace-experiment` + `v0.9.0-codex-p2-fixes` + ...
+- 각 branch 가 1+ issue 처리. commit msg 에서 `Refs #N` (진행) / `Closes #N` (완료)
+
+**Issue close 시점**: `Closes #N` 은 main 머지 시 fire — feature branch 의 commit 만으로는 close X. release ritual (`/release`) 이 branch → main merge 를 처리하면 일괄 close.
+
+**Bypass (극히 드문 경우)**: `BRANCH_NAME_BYPASS=1 git checkout -b <비표준>`
+
+자세한 컨벤션: `templates/memory/feedback-branch-naming-version-suffix.md`
 
 ### 커밋 정책
 
@@ -98,8 +196,8 @@ Docker Compose profiles로 필요한 서비스만 선택적 기동.
 ## Task Completion (작업 완료 규칙)
 
 매 작업 완료 시 반드시:
-1. 컨텍스트 업데이트: `context/context.json` (구조 변경 시)
-2. 플랜 업데이트: `context/plan.json` (manifest only, currentSeries.next 등)
+1. 컨텍스트 업데이트: `.context/context.json` (구조 변경 시)
+2. 플랜 업데이트: `.context/plan.json` (manifest only, currentSeries.next 등)
 3. **GitHub Issue 갱신**: Validation Status field 갱신, 완료 시 close (commit `Closes #N` 으로 자동)
 4. 커밋 + 푸시 (`Refs #N` 진행 중 / `Closes #N` 마지막 — 무조건 issue 참조)
 5. `git status` 확인 -- unstaged/untracked 파일이 없는 상태
@@ -261,6 +359,41 @@ main (릴리즈 전용, hook 보호)
                 ▼ (검증 통과, 사용자 릴리즈 지시)
         main  --no-ff merge + tag vX.Y.Z
 ```
+
+### Agent Teams (experimental — Claude Code 2.1.32+)
+
+`.claude/settings.json` 의 `env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` 로 활성. 활성 시 `TeamCreate` / `SendMessage` / `TeamDelete` tool 노출됨.
+
+**plain Agent + worktree 와 차이**:
+| 항목 | plain Agent | Agent Teams |
+|---|---|---|
+| 통신 | subagent → master 단방향 보고 | subagent ↔ subagent 메시징 + shared task list |
+| 작업 분배 | master 가 spawn 시점에 명시 | teammates 가 task list 에서 autonomous claim |
+| 컨텍스트 | 각 subagent 독립 | 독립 + 공유 task board |
+| 비용 | spawn 횟수에 비례 | 메시징 오버헤드 추가 |
+
+**언제 어느 것?**:
+- 사실상 모든 master workspace 작업은 **divide-and-conquer** (frontend-dev 는 FE repo, backend-dev 는 BE repo) → plain Agent + `isolation: "worktree"` 충분. **기본값으로 plain Agent 사용.**
+- Agent Teams 가 의미있는 케이스 (드물어야 함):
+  - 같은 issue 에 cross-layer change (frontend/backend 가 API contract 협상 필요)
+  - 경쟁 가설 디버깅 (여러 subagent 가 동시에 다른 root cause 추적, 결과 비교)
+  - 새 module/feature 의 design 단계에서 영역 분리 (parallel exploration)
+- 순차 작업 / 같은 파일 편집 / 강한 의존성 → Agent Teams 도 plain Agent 도 X. 단일 세션에서.
+
+**Master 가 Team 을 쓰기로 한 경우**: `TeamCreate({ members: [...] })` 로 팀 생성 → 각 member 에게 task list seed → master 는 monitor + integration 역할만. Team 결과는 plain Agent 와 동일하게 phase branch 에 머지.
+
+### Agent View (CLI dashboard)
+
+현재 세션에서 **왼쪽 화살표 ←** 키로 모든 Claude Code 세션 목록 dashboard 진입. running / waiting / idle 상태 한눈에. Esc 로 빠지면 세션은 그대로 backgrounded.
+
+- **Shift+↓**: 세션 사이 cycle
+- **새 세션 dispatch**: dashboard 에서 직접
+- **수신 받기**: 어느 subagent 가 input 대기 중인지 표시 → 거기로 점프
+
+**Master workspace pattern 과 사용**:
+- 여러 subagent 가 worktree 에서 작업 중일 때 progress 모니터링
+- subagent 가 사용자에게 질문 (`AskUserQuestion`) 했을 때 master 가 즉시 인지 → 응답 후 master 로 복귀
+- 장시간 작업 (build/test) 도는 동안 master 가 idle 상태 — dashboard 로 빠져나가서 다른 작업
 
 ### Framework Integration
 

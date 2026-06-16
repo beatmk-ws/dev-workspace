@@ -1,0 +1,15 @@
+{
+  "version": "v0.8.0",
+  "milestoneIdentity": "cir-pentest-* 4 repos onboarding (be/dashboard/extension/scanner) + LAN HTTPS/CoreDNS + db-init 패턴 (phase-8-pentest-onboarding)",
+  "status": "completed",
+  "releaseTag": "v0.8.0",
+  "tasks": {
+    "dev-workspace-infra": "Corefile +pentest *.internal, Caddyfile cir-pentest.localhost/:8889/cir-pentest.internal:8443 same-origin /api/*, docker-compose :8889 + PENTEST_DASHBOARD_DIST, registry.json scanner alwaysOn (issue #6)",
+    "cir-pentest-ai-be": ".env (POSTGRES_PASSWORD 1줄, db-init 전용), application-local.yml CORS, CLAUDE.md 154→284줄 (Issue-driven + Agent Directives 1-16 + BE-Specific)",
+    "cir-pentest-ai-dashboard": ".env (VITE_SERVER_URL=빈값 same-origin), vite.config.ts proxy /api→8084, references.json (5 tool 카테고리 + 11 reference DB)",
+    "cir-pentest-ai-extension": ".claude/ 전체 신규, CLAUDE.md (DevTools Manifest V3 + Workflow + Agent Directives + Browser Extension Specific)",
+    "cir-pentest-ai-scanner": "자체 docker-compose (profile:scanner, environment.PORT=${SCANNER_PORT:-3001}). scanner repo가 sentinel-scanner single owner",
+    "stable-worktrees": "cir-pentest-ai-{be,dashboard}-stable worktree. BE-stable :8087 Caddy 프록시 대상",
+    "db-init-pattern": "BE의 .env 가 docker-compose db-init 전용 (root password 1줄). BE 자체는 application-local.yml — forensic-be 패턴 정착"
+  }
+}

@@ -1,7 +1,7 @@
 name: PR Issue Reference Check
 
 # Issue-driven workflow — PR merge gate.
-# PR body 에 Closes/Fixes/Resolves/Refs #N 없으면 merge 차단.
+# PR body 또는 title 에 Closes/Fixes/Resolves/Refs #N 없으면 merge 차단.
 # Convention: memory/feedback-issue-driven-workflow.md
 #
 # Branch protection 과 결합 시 100% 강제.
@@ -44,29 +44,37 @@ jobs:
         if: success()
         env:
           BODY: ${{ github.event.pull_request.body }}
+          TITLE: ${{ github.event.pull_request.title }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           # Same-repo 와 cross-repo refs 분리 추출.
-          # Same-repo: `Closes #N` (no org/repo prefix → current $REPO)
-          # Cross-repo: `Closes ORG/REPO#N`
-          REFS=$(echo "$BODY" \
+          # P2-2 fix (#15): BODY 만 보면 title 의 ref 가 우회됨 — BODY 와 TITLE 모두 검사.
+          REFS=$(echo "$BODY $TITLE" \
             | grep -ioE "(Closes|Fixes|Resolves|Refs)( [a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?(\s*#[0-9]+)+" \
             | grep -oE "([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)?#[0-9]+" \
             | sort -u)
 
+          MISSING_SAME_REPO=()
           while IFS= read -r ref; do
             [ -z "$ref" ] && continue
             if echo "$ref" | grep -qE "^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+#[0-9]+$"; then
-              # Cross-repo
               REF_REPO=$(echo "$ref" | sed 's|#.*||')
               N=$(echo "$ref" | sed 's|.*#||')
+              IS_CROSS_REPO=1
             else
               REF_REPO="$REPO"
               N=$(echo "$ref" | sed 's|.*#||')
+              IS_CROSS_REPO=0
             fi
             STATE=$(gh issue view "$N" --repo "$REF_REPO" --json state --jq .state 2>/dev/null) || {
-              echo "::warning::Referenced $REF_REPO#$N not found"
+              # P2-1 fix (#15): same-repo 의 nonexistent ref 는 block. cross-repo 는 권한 issue 가능성 있어 warn-only.
+              if [ "$IS_CROSS_REPO" = "1" ]; then
+                echo "::warning::Cross-repo $REF_REPO#$N not accessible (token scope?) — skip validation"
+                continue
+              fi
+              MISSING_SAME_REPO+=("$REF_REPO#$N")
+              echo "::error::Same-repo $REF_REPO#$N not found"
               continue
             }
             if [ "$STATE" = "OPEN" ]; then
@@ -75,3 +83,8 @@ jobs:
               echo "::warning::$REF_REPO#$N is $STATE — PR will close an already-closed issue"
             fi
           done <<< "$REFS"
+
+          if [ ${#MISSING_SAME_REPO[@]} -gt 0 ]; then
+            echo "::error::PR references nonexistent same-repo issues: ${MISSING_SAME_REPO[*]}"
+            exit 1
+          fi

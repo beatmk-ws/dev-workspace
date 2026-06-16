@@ -43,7 +43,12 @@
       "Edit(/.claude/skills/setup/**)",
       "Edit(/.claude/skills/milestone/**)",
       "Edit(/.claude/skills/issue/**)",
-      "Edit(/.claude/skills/release/**)"
+      "Edit(/.claude/skills/release/**)",
+      "mcp__analytics-dashboard__list-dashboards",
+      "mcp__analytics-dashboard__get-dashboard",
+      "mcp__analytics-dashboard__render-dashboard",
+      "mcp__analytics-dashboard__list-metrics",
+      "mcp__analytics-dashboard__get-active-alerts"
     ],
     "deny": [
       "Bash(rm -rf /*)",

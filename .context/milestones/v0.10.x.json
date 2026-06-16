@@ -1,0 +1,23 @@
+{
+  "$usage": "Per-milestone 상세 plan. phase-9 에서 이월된 미완·실험 항목. scope 정식 설계는 /milestone v0.10.0 codex dialog 로 보강 예정.",
+  "version": "v0.10.0",
+  "milestoneIdentity": "표준화 마무리 + 멀티에이전트 실험 정착 (phase-9 이월)",
+  "status": "in_progress",
+  "createdAt": "2026-06-16",
+  "branches": [],
+  "scope": "phase-9 에서 v0.9.0 릴리즈 시 이월된 항목: (#15) dev-workspace 표준화 잔여 — /upgrade-claude-setup 스킬 + Layer1·2 issue enforcement hook. (#13) Agent Teams experimental 시범 운영 + 메트릭. (#14) 외부 메모리 인프라 (decisions/known-issues/recent-changes) — cir-forensic-ai-dashboard. (#16) cir-forensic-workspace 신규 (조건부). (#10) phase-9 meta 추적. + 신규: pr-issue-check 가 release PR(closed 이슈 ref)을 fail-closed 하는 모순 수정.",
+  "issues": [
+    { "n": 10, "title": "[meta] phase-9 — Master Workspace Experiment (parent)", "status": "open" },
+    { "n": 13, "title": "[experiment] Agent Teams experimental 활성 + 시범 운영", "status": "open" },
+    { "n": 14, "title": "[infra] 외부 메모리 인프라 (decisions/known-issues/recent-changes)", "status": "open" },
+    { "n": 15, "title": "[templates] 표준화 — /upgrade-claude-setup + Layer1·2 enforcement", "status": "open" },
+    { "n": 16, "title": "[experiment] cir-forensic-workspace 신규 (조건부)", "status": "open" }
+  ],
+  "decisions": [],
+  "codexDesignReview": {
+    "$note": "/milestone v0.10.0 codex dialog 로 scope 정식 설계 예정."
+  },
+  "codeReviews": {},
+  "releaseTag": null,
+  "completedAt": null
+}

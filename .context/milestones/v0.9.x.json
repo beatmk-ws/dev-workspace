@@ -45,6 +45,7 @@
       "appliedFixes": ["fail-closed for same-repo nonexistent", "BODY+TITLE 둘 다 검사", "jq → node 통일 + fail-closed when neither"]
     }
   },
-  "releaseTag": null,
-  "completedAt": null
+  "releaseTag": "v0.9.0",
+  "completedAt": "2026-06-16",
+  "releaseNote": "v0.9.0 릴리즈 시 #12 close(Agent View 문서 완료), #10·13·14·15·16 은 v0.10.0 으로 이월. PR #22 는 admin override 머지 (pr-issue-check 가 #18 fail-closed 강화 후 closed 이슈 ref 를 nonexistent 로 판정하는 release-PR 모순 — v0.10.0 수정 예정)."
 }

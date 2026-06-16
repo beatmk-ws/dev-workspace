@@ -1,9 +1,9 @@
 {
   "$usage": "Plan INDEX. master 가 세션 시작 시 load. 상세 milestone scope/issues 는 .context/milestones/v<X.Y>.x.json. Branch-aware: 현재 git branch vX.Y.Z-<slug> 형태면 X.Y.x 가 active.",
   "version": "0.9.0",
-  "lastUpdated": "2026-05-14",
-  "currentMilestone": "v0.9.x",
-  "lastReleased": "v0.8.0",
+  "lastUpdated": "2026-06-16",
+  "currentMilestone": "v0.10.x",
+  "lastReleased": "v0.9.0",
   "milestones": {
     "v0.2.x": { "status": "completed", "identity": "Claude Code 템플릿 체계 + 공유 인프라 (phase-1, phase-2)", "releaseTag": "v0.2.0", "file": "milestones/v0.2.x.json" },
     "v0.3.x": { "status": "completed", "identity": "Caddy 로컬 라우팅 + DB init 분리 (phase-3)", "releaseTag": "v0.3.0", "file": "milestones/v0.3.x.json" },
@@ -12,6 +12,7 @@
     "v0.6.x": { "status": "completed", "identity": "Claude 하네스 확장 — /setup skill + 병렬 worktree (phase-6)", "releaseTag": "v0.6.0", "file": "milestones/v0.6.x.json" },
     "v0.7.x": { "status": "completed", "identity": "LAN HTTPS + CoreDNS + same-origin proxy + Framework Grain (phase-7)", "releaseTag": "v0.7.0", "file": "milestones/v0.7.x.json" },
     "v0.8.x": { "status": "completed", "identity": "cir-pentest-* 4 repos onboarding (phase-8)", "releaseTag": "v0.8.0", "file": "milestones/v0.8.x.json" },
-    "v0.9.x": { "status": "in_progress", "identity": "Master Workspace Experiment — 3-tier 아키텍처 + Codex 통합 워크플로 (phase-9)", "file": "milestones/v0.9.x.json" }
+    "v0.9.x": { "status": "completed", "identity": "Master Workspace Experiment — 3-tier 아키텍처 + Codex 통합 워크플로 (phase-9)", "releaseTag": "v0.9.0", "file": "milestones/v0.9.x.json" },
+    "v0.10.x": { "status": "in_progress", "identity": "표준화 마무리(/upgrade-claude-setup + Layer1·2 enforcement) + 멀티에이전트 실험 정착 (phase-9 이월)", "file": "milestones/v0.10.x.json" }
   }
 }

@@ -1,0 +1,103 @@
+# Tauri 릴리즈 발행 템플릿 (재사용). vX.Y.Z 태그 push 시 macOS + Windows 동시 빌드,
+# 하나의 GitHub Release 에 .dmg(mac) + .exe/.msi(windows) 자동 첨부.
+#
+# Changelog = 해당 태그의 milestone closed 이슈 (/release Phase 2 와 동일 정책).
+#            milestone 미존재 시 git log 커밋으로 fallback.
+# 태그에 하이픈(예: v0.1.2-rc1)이 있으면 prerelease 로 표시.
+#
+# 적용: /setup 이 Tauri 프로젝트(src-tauri/ 존재) 감지 시 .github/workflows/release.yml 로 복사.
+#       {{PROJECT_DISPLAY_NAME}} 를 실제 앱 표시명으로 치환.
+# 서명/notarization 은 미포함 — 필요 시 APPLE_*/TAURI_SIGNING_* secrets + signingIdentity 추가.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "릴리즈 태그 (예: v0.1.2). workflow_dispatch 시 직접 입력"
+        required: true
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            rust_target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin --bundles app,dmg"
+          - platform: windows-latest
+            rust_target: ""
+            args: "--bundles nsis,msi"
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 전체 history+tags (changelog fallback 용)
+
+      - name: Generate changelog (milestone closed issues)
+        id: changelog
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          # 1차: 태그명과 동일한 milestone 의 closed 이슈
+          ISSUES=$(gh issue list --repo "$GITHUB_REPOSITORY" --milestone "$TAG" \
+            --state closed --limit 100 --json number,title,labels \
+            --jq '.[] | "- #\(.number) \(.title)"' 2>/dev/null || true)
+          {
+            echo "body<<CHANGELOG_EOF"
+            echo "### $TAG"
+            echo ""
+            if [ -n "$ISSUES" ]; then
+              echo "$ISSUES"
+            else
+              # fallback: 직전 태그 이후 커밋
+              PREV=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || echo "")
+              [ -n "$PREV" ] && RANGE="${PREV}..${TAG}" || RANGE="$TAG"
+              git log --no-merges --pretty=format:'- %s' "$RANGE" | grep -viE 'Co-Authored' || true
+            fi
+            echo ""
+            echo ""
+            echo "---"
+            echo "**설치파일**: macOS \`.dmg\` · Windows \`.exe\`(NSIS)/\`.msi\` — 아래 Assets. 미서명 — 첫 실행 시 Gatekeeper/SmartScreen 우회 필요."
+            echo "CHANGELOG_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Cache cargo build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Install JS deps (locked)
+        run: npm ci
+
+      - name: Build + publish to GitHub Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.event.inputs.tag || github.ref_name }}
+          releaseName: "{{PROJECT_DISPLAY_NAME}} ${{ github.event.inputs.tag || github.ref_name }}"
+          releaseBody: ${{ steps.changelog.outputs.body }}
+          releaseDraft: false
+          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, '-') }}
+          args: ${{ matrix.args }}

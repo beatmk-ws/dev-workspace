@@ -63,6 +63,11 @@
           "password": "segan_dev",
           "consumer": "segan-be",
           "profiles": ["segan"]
+        },
+        "cti": {
+          "$note": "logical DB + user 는 cir-cti-workspace/infra-config/postgres-init.sql 가 생성. 여기는 ref 만.",
+          "consumer": "cir-cti-be",
+          "profiles": ["cti"]
         }
       }
     },
@@ -71,18 +76,43 @@
       "image": "redis:7-alpine",
       "container_name": "redis",
       "port": 6379,
-      "profiles": ["cache", "all", "task-management", "pentest", "forensic"],
+      "profiles": ["cache", "all", "task-management", "pentest", "forensic", "cti"],
       "volume": "redis-data",
-      "consumers": ["task-management-be", "cir-pentest-ai-be", "cir-forensic-ai-be"]
+      "consumers": ["task-management-be", "cir-pentest-ai-be", "cir-forensic-ai-be", "cir-cti-be", "cir-cti-collectors"],
+      "$cti_namespace": "cti:* key prefix — cir-cti-workspace 컨벤션"
+    },
+
+    "rabbitmq": {
+      "image": "rabbitmq:3.13-management-alpine",
+      "container_name": "rabbitmq",
+      "ports": { "amqp": 5672, "management": 15672 },
+      "root_user": "${RABBITMQ_USER}",
+      "root_password": "${RABBITMQ_PASSWORD}",
+      "profiles": ["queue", "all", "cti"],
+      "volume": "rabbitmq-data",
+      "consumers": ["cir-cti-be", "cir-cti-collectors"],
+      "$note": "vhost / users / queues 는 cir-cti-workspace/infra-config/rabbitmq-init.sh 가 생성 (vhost=/cti)"
+    },
+
+    "minio": {
+      "image": "minio/minio:RELEASE.2024-10-29T16-01-48Z",
+      "container_name": "minio",
+      "ports": { "s3": 9100, "console": 9101 },
+      "root_user": "${MINIO_ROOT_USER}",
+      "root_password": "${MINIO_ROOT_PASSWORD}",
+      "profiles": ["storage", "all", "cti"],
+      "volume": "minio-data",
+      "consumers": ["cir-cti-be", "cir-cti-collectors"],
+      "$note": "buckets + access keys 는 cir-cti-workspace/infra-config/minio-init.sh 가 생성. port 9100/9101 (9000 portainer 충돌 회피)"
     },
 
     "opensearch": {
       "image": "opensearchproject/opensearch:2.17.0",
       "container_name": "opensearch",
       "port": 9200,
-      "profiles": ["search", "all"],
+      "profiles": ["search", "all", "cti"],
       "volume": "opensearch-data",
-      "note": "단일 인스턴스 + 인덱스 레벨 분리 (erabot-*, forensic-*, monitoring-*)",
+      "note": "단일 인스턴스 + 인덱스 레벨 분리 (erabot-*, forensic-*, monitoring-*, cti-stix-*, cti-darkweb-*)",
       "config": {
         "discovery.type": "single-node",
         "DISABLE_SECURITY_PLUGIN": "true",

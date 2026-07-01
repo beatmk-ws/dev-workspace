@@ -58,6 +58,18 @@
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "$comment": "매 세션 시작 시 core.hooksPath=.githooks + bootstrap-project-cache idempotent 자동 활성. clone 후 사용자가 수동 명령 칠 필요 X. 이미 되어있으면 조용히 skip. bypass: ENSURE_GIT_HOOKS_SKIP=1",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/ensure-git-hooks.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",

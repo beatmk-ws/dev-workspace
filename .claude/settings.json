@@ -48,7 +48,8 @@
       "mcp__analytics-dashboard__get-dashboard",
       "mcp__analytics-dashboard__render-dashboard",
       "mcp__analytics-dashboard__list-metrics",
-      "mcp__analytics-dashboard__get-active-alerts"
+      "mcp__analytics-dashboard__get-active-alerts",
+      "Edit(~/.claude/skills/setup/**)"
     ],
     "deny": [
       "Bash(rm -rf /*)",

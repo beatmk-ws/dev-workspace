@@ -44,7 +44,8 @@
       "local-llm",
       "cir-secpolicy-toolkit",
       "cir-cloudaudit-toolkit",
-      "cir-devsecops-platform"
+      "cir-devsecops-platform",
+      "kregs-workspace"
     ],
     "kimchang": [
       "cir-forensic-ai-dashboard", "cir-forensic-ai-be",

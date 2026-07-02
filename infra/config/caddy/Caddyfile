@@ -192,3 +192,22 @@ http://taskman.localhost {
 http://taskman-api.localhost {
 	reverse_proxy host.docker.internal:8085
 }
+
+# ── cir-cti (통합 multi-source CTI 플랫폼) ────────────
+# BE band 8081-8089: 8088 cti DEV / 8089 cti STABLE (cir-cti-be worktree 분리).
+# cti-fe(대시보드)는 미구현 → FE 라우트(cti.localhost)는 대시보드 빌드 시 추가.
+#   ⚠ context.json 의 cir-cti-fe-dev=5177 은 taskman 과 충돌 → cti-fe 착수 시 재배정 필요.
+
+http://cti-api.localhost {
+	reverse_proxy host.docker.internal:8088
+}
+
+# stable 통합 — /api → cti-be stable(8089). 대시보드 static 은 backlog(placeholder).
+http://cir-cti.localhost {
+	handle /api/* {
+		reverse_proxy host.docker.internal:8089
+	}
+	handle {
+		respond "cir-cti stable — 대시보드 미구현(backlog). /api/* 는 cti-be stable(8089)로 프록시." 200
+	}
+}

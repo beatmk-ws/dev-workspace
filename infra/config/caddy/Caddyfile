@@ -195,8 +195,12 @@ http://taskman-api.localhost {
 
 # ── cir-cti (통합 multi-source CTI 플랫폼) ────────────
 # BE band 8081-8089: 8088 cti DEV / 8089 cti STABLE (cir-cti-be worktree 분리).
-# cti-fe(대시보드)는 미구현 → FE 라우트(cti.localhost)는 대시보드 빌드 시 추가.
-#   ⚠ context.json 의 cir-cti-fe-dev=5177 은 taskman 과 충돌 → cti-fe 착수 시 재배정 필요.
+# FE(대시보드, v0.4.0)는 Vite dev 5173 에서 뜬다 (cir-cti-fe vite.config.ts, strictPort).
+#   ⚠ 5173 은 segan.localhost 와 공유 대역 → 한 번에 하나의 Vite 만 5173 사용 가능
+#     (strictPort 라 충돌 시 조용히 옮기지 않고 실패). 대시보드는 직접 http://localhost:5173 접근.
+#   FE 전용 라우트(cti.localhost)는 아직 없음 — 추가하려면 BE CORS allowlist 에 새 origin +
+#     same-origin /graphql 프록시 필요(현재 allowlist 는 localhost:5173). 전용 포트와 함께 v0.4.1.
+#   (구 plan 의 cir-cti-fe-dev=5177 은 taskman 과 충돌 → 실제 대시보드는 5173 으로 출하, plan 폐기.)
 
 http://cti-api.localhost {
 	reverse_proxy host.docker.internal:8088

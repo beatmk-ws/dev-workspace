@@ -231,6 +231,18 @@
           "description": "정적 빌드. 사용자는 http://cir-forensic.localhost/, LAN 팀원은 http://<HOST_IP>:8888/"
         }
       },
+      "cir-cti": {
+        "workspace": "leeseunghyeon-eralish/cir-cti-workspace (master orchestrator)",
+        "dashboard": { "domain": "cti.localhost",     "port": 5177 },
+        "be":        { "domain": "cti-api.localhost", "port": 8088 },
+        "beStable":  { "port": 8089, "purpose": "팀 정적 빌드 트래픽 — worktree 격리 (be-stable 인스턴스)" },
+        "dashboardStatic": {
+          "domain":      "cir-cti.localhost",
+          "servedBy":    "Caddy file_server",
+          "distPath":    "${CTI_DASHBOARD_DIST}",
+          "description": "정적 빌드. 사용자는 http://cir-cti.localhost/. cir-cti-fe-stable worktree 에서 vite build → dist"
+        }
+      },
       "cir-pentest-ai": {
         "dashboard":      { "domain": "pentest.localhost",          "port": 5179 },
         "be":             { "domain": "pentest-api.localhost",       "port": 8084 },
@@ -245,7 +257,7 @@
         }
       },
       "task-management": {
-        "dashboard": { "domain": "taskman.localhost",       "port": 5177 },
+        "$comment": "dashboard 포트 5177 은 dev-workspace#25 부터 cir-cti 로 이관 (taskman 비활성). 재활성 시 별도 포트 (예 5180) 검토.",
         "be":        { "domain": "taskman-api.localhost",    "port": 8085 }
       },
       "personal-knowledge-hub": {

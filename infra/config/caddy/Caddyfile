@@ -193,25 +193,40 @@ http://taskman-api.localhost {
 	reverse_proxy host.docker.internal:8085
 }
 
-# ── cir-cti (통합 multi-source CTI 플랫폼) ────────────
-# BE band 8081-8089: 8088 cti DEV / 8089 cti STABLE (cir-cti-be worktree 분리).
-# FE(대시보드, v0.4.0)는 Vite dev 5173 에서 뜬다 (cir-cti-fe vite.config.ts, strictPort).
-#   ⚠ 5173 은 segan.localhost 와 공유 대역 → 한 번에 하나의 Vite 만 5173 사용 가능
-#     (strictPort 라 충돌 시 조용히 옮기지 않고 실패). 대시보드는 직접 http://localhost:5173 접근.
-#   FE 전용 라우트(cti.localhost)는 아직 없음 — 추가하려면 BE CORS allowlist 에 새 origin +
-#     same-origin /graphql 프록시 필요(현재 allowlist 는 localhost:5173). 전용 포트와 함께 v0.4.1.
-#   (구 plan 의 cir-cti-fe-dev=5177 은 taskman 과 충돌 → 실제 대시보드는 5173 으로 출하, plan 폐기.)
+# ── cir-cti (통합 multi-source CTI 플랫폼, dev-workspace#25) ──
+# Dev worktree — 개인 개발용 (Vite HMR + Spring bootRun)
+# cir-cti-fe vite dev :5177 (strictPort pinned. segan-fe 5173 과 충돌 회피)
+# cir-cti-be Spring bootRun :8088
+http://cti.localhost {
+	reverse_proxy host.docker.internal:5177
+}
 
 http://cti-api.localhost {
 	reverse_proxy host.docker.internal:8088
 }
 
-# stable 통합 — /api → cti-be stable(8089). 대시보드 static 은 backlog(placeholder).
+# Stable worktree — cir-cti-fe-stable/dist + cir-cti-be stable :8089
+# 팀 트래픽(Caddy routes cir-cti.*)은 stable 워크트리의 고정 dist 를 서빙.
+# /api/* + /graphql + /ws → BE 프록시 (same-origin, Mixed Content 방지 + CORS 불필요)
 http://cir-cti.localhost {
 	handle /api/* {
 		reverse_proxy host.docker.internal:8089
 	}
+	handle /graphql {
+		reverse_proxy host.docker.internal:8089
+	}
+	handle /graphql/* {
+		reverse_proxy host.docker.internal:8089
+	}
+	handle /ws {
+		reverse_proxy host.docker.internal:8089
+	}
+	handle /ws/* {
+		reverse_proxy host.docker.internal:8089
+	}
 	handle {
-		respond "cir-cti stable — 대시보드 미구현(backlog). /api/* 는 cti-be stable(8089)로 프록시." 200
+		root * /srv/cir-cti-dashboard
+		try_files {path} /index.html
+		file_server
 	}
 }

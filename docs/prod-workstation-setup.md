@@ -57,6 +57,29 @@ lang: "ko"
 
 ---
 
+## 🚀 시작 지점 (중요)
+
+Prod 워크스테이션의 **현재 Windows 상태**에 따라 시작 섹션이 다름:
+
+### 케이스 A — Windows 이미 설치되어 있음 (완제품 PC or 기존 사용) ← **본 셋업**
+
+**섹션 4-7 (USB 부팅, BIOS 재설정, Windows 설치) 은 SKIP.**
+
+바로 진행:
+- 섹션 4 (하드웨어 확인 — D/E 드라이브 상태만 점검)
+- 섹션 5 (RAID 0 전략 — 결정 사항만 재확인)
+- **섹션 8 부터 실제 셋업 시작** (초기 셋업 → Storage Spaces → 소프트웨어 설치 → 자동 셋업 순)
+
+USB 부팅 미디어 만들 필요 없음. BIOS 재설정 필요 없음. Storage Spaces 는 OS-level 이라 Windows 실행 중에 GUI 로 D+E RAID 0 생성 가능 (5분 작업, 재부팅 X).
+
+### 케이스 B — Windows 없음 (백지 상태)
+
+섹션 3 → 4 → 5 → 6 → 7 → 8 → … 순서대로 전부 진행. USB 부팅 미디어 필요.
+
+---
+
+---
+
 # 2. 아키텍처 다이어그램
 
 ```
@@ -93,17 +116,18 @@ lang: "ko"
 
 ## 물리적 준비
 
-- [ ] 신규 워크스테이션 (전원 케이블, 모니터, 키보드, 마우스, LAN 케이블 연결)
-- [ ] USB 메모리 (8 GB 이상, Windows 11 부팅용)
-- [ ] 유선 LAN 연결 (설치 중 Windows Update 다운로드 위해 권장. Wi-Fi 도 가능하지만 유선 안정적)
+- [ ] Prod 워크스테이션 (전원, 모니터, 키보드, 마우스, LAN 케이블 연결)
+- [ ] 유선 LAN 연결 (Wi-Fi 도 가능하지만 유선 안정적)
+- [ ] (**케이스 B 만**) USB 메모리 8GB+ (Windows 11 부팅용)
 
 ## 소프트웨어 준비
 
-- [ ] **Windows 11 Pro for Workstations 라이선스 키** 확보
-  - Home 대신 Pro for Workstations 권장 (RAM 6TB, CPU 코어 무제한, ReFS 지원, 원격 데스크톱 호스트 가능)
-  - 라이센스 없으면 Pro 라이선스로도 진행 가능 (일부 기능 제약)
-- [ ] Windows 11 ISO 파일 (Microsoft 공식 다운로드)
-- [ ] **Rufus** (또는 Media Creation Tool) — USB 부팅 미디어 만들기 위해 Dev 워크스테이션에서 준비
+- [ ] (**케이스 A 만**) 기존 Windows 상태 확인:
+  - Windows Update 최신인지
+  - 사용자 계정 관리자 권한 있는지
+  - D/E 드라이브에 지워도 되는 데이터인지 (RAID 편입 시 초기화)
+- [ ] (**케이스 B 만**) Windows 11 Pro for Workstations 라이센스 키
+- [ ] (**케이스 B 만**) Windows 11 ISO 파일 + Rufus (dev workstation 에서 USB 부팅 미디어 제작)
 
 ## 정보 준비 (확정값)
 
@@ -200,7 +224,10 @@ Prod 워크스테이션의 F: 볼륨 (D+E RAID 0) 에는:
 
 ---
 
-# 6. BIOS/UEFI 사전 설정
+# 6. BIOS/UEFI 사전 설정 (케이스 B 만 — Windows 재설치 시)
+
+> ⚠ **케이스 A (Windows 이미 설치) 는 이 섹션 SKIP.** Storage Spaces 사용은 BIOS 재설정 불필요.
+
 
 Windows 11 설치 전 BIOS 진입 (부팅 시 `Delete` 또는 `F2` — 마더보드마다 다름):
 
@@ -223,7 +250,10 @@ Windows 11 설치 전 BIOS 진입 (부팅 시 `Delete` 또는 `F2` — 마더보
 
 ---
 
-# 7. Windows 11 Pro for Workstations 설치
+# 7. Windows 11 Pro for Workstations 설치 (케이스 B 만)
+
+> ⚠ **케이스 A (Windows 이미 설치) 는 이 섹션 SKIP** — 섹션 8 부터.
+
 
 ## 7.1 USB 부팅 미디어 만들기 (Dev 워크스테이션에서 사전)
 
@@ -284,7 +314,28 @@ Windows 11 설치 전 BIOS 진입 (부팅 시 `Delete` 또는 `F2` — 마더보
 
 ---
 
-# 8. 초기 셋업 (필수)
+# 8. 초기 셋업 (필수)  ← **케이스 A 시작 지점**
+
+> 케이스 A (Windows 이미 설치) 는 여기부터 순차 진행. 기존 계정으로 로그인 → 이 섹션의 각 항목이 이미 되어있는지 확인 후 미비한 것만 조치.
+
+## 8.0 (케이스 A) 기존 상태 점검 — 시작 전 5분
+
+이미 Windows 있는 상황에서 다음 상태 확인 후 진행:
+
+```powershell
+# 관리자 PowerShell
+whoami                                    # 관리자 계정인지
+Get-ComputerInfo | Select CsName, OSVersion, WindowsProductName
+Get-Disk | Format-Table Number, FriendlyName, HealthStatus, PartitionStyle, Size
+Get-Volume | Format-Table DriveLetter, FileSystemLabel, SizeRemaining, Size, HealthStatus
+```
+
+**확인 사항**:
+- OS: Windows 11 Pro / Pro for Workstations (Home 이면 Storage Spaces 기본 기능은 되지만 ReFS X)
+- Disk 3개 (C 부팅 + D/E RAID 대상) 인식 상태 healthy
+- D/E 에 지워도 되는 데이터인지 (필요 시 백업 먼저)
+
+**D/E 에 데이터 있으면**: 다른 위치로 backup 후 진행. RAID 편입 시 초기화됨.
 
 ## 8.1 Windows Update
 

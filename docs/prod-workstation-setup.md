@@ -23,30 +23,37 @@ lang: "ko"
 | 항목 | 기존 (Dev workstation) | 신규 (Prod workstation) |
 |---|---|---|
 | 이 문서의 대상 | X | ✅ |
-| 역할 | 개발 (worktree, IDE, Claude Code) | 배포 (main branch pull → build → deploy) |
-| 구동 프로젝트 | 다중 (본인 활용) | cir-forensic / cir-cti / cir-pentest / task-management (4개) |
+| 역할 | 개발 (dev worktree + stable worktree 병행) | 배포 전용 (stable worktree 만) |
+| 구동 프로젝트 | 다중 (본인 활용) | cir-forensic / cir-cti / cir-pentest / task-management (4개) stable |
+| BE 실행 방식 | gradle bootRun (host 프로세스) | **Docker image build → container 실행** |
 | Caddy | dev 로컬만 | **LAN 팀 접근 + DNS 서버 겸용** |
-| Docker | 개인 사용 | 24/7 stable 서비스 |
+| Docker | 개인 사용 | 24/7 stable 서비스 (BE 도 컨테이너) |
 | Storage | 기본 | **D + E 드라이브 RAID 0** (포렌식 Disk IO 대비) |
-| CI/CD | X | GitHub Actions build/deploy pipeline pull |
-| SBOM/CVE | X | cir-devsecops-platform + GitHub Advisory 파이프라인 통합 |
+| 배포 흐름 | dev worktree ↔ stable worktree 동거 | `git pull main → docker build → docker compose up` |
 
-## 배포 흐름
+## 배포 흐름 (단순)
 
 ```
-[Dev workstation]                     [GitHub]                    [Prod workstation]
-   develop → feature branch                                              ↑
-   commit + push  ──────────────→  branch          
-   PR open        ──────────────→  main merge  ──→ GitHub Actions
-                                                        │  build + SBOM + CVE scan
-                                                        │  Docker image push OR
-                                                        │  release artifact
-                                                        ↓
-                                                    Prod webhook / pull
-                                                        └────────────→ docker compose pull + up
+[Dev workstation]                  [GitHub]                    [Prod workstation]
+  develop → feature branch                                            │
+  commit + push  ──────────────→  branch                              │
+  PR open        ──────────────→  main merge ────────────────────────→│
+                                                                       │
+                                                                       ▼
+                                                             git pull origin main
+                                                             ./gradlew bootBuildImage
+                                                                (또는 docker build)
+                                                             docker compose up -d
+                                                                --force-recreate
+                                                                       │
+                                                                       ▼
+                                                             Caddy → 각 BE 컨테이너
+                                                             팀원 → cir-*.internal
 ```
 
 **팀 사용자** = Prod workstation 의 Caddy 로 접근 (`http://cir-forensic.internal`, `http://cir-cti.internal` 등).
+
+**핵심**: Dev workstation 의 stable worktree 패턴을 Prod 로 이동. Prod 는 **stable 만** 담당하고 dev 워크트리 안 만듦. BE 는 gradle bootRun 대신 **Docker 이미지 컨테이너** 로 실행 → JDK 설치 불필요, 관리 편리.
 
 ---
 
@@ -455,10 +462,28 @@ claude --version
 
 ## 10.3 선택 소프트웨어 (필요 시)
 
-- **VSCode**: `winget install --id Microsoft.VisualStudioCode`
-- **Java 21+** (Kotlin/Spring Boot 실행용, gradle bootRun 대신 Docker 컨테이너로 배포하면 불필요)
+- **VSCode**: `winget install --id Microsoft.VisualStudioCode` (로그 편집/트러블슈팅 용)
 - **7-Zip**: `winget install --id 7zip.7zip`
 - **Wireshark** (네트워크 진단): `winget install --id WiresharkFoundation.Wireshark`
+
+## 10.4 Prod 에서 설치 X (Dev workstation 과 다른 점)
+
+Dev workstation 은 gradle bootRun 위해 JDK 필요. **Prod 는 BE 를 Docker 컨테이너로 실행**하므로:
+
+- ❌ JDK (Liberica/OpenJDK) — 컨테이너 안에서 build 시 다운로드, host 에 불필요. 단 `./gradlew bootBuildImage` 로 build 하려면 gradle 이 JDK 필요 — **Docker Desktop 기반 buildpacks 방식이므로 host JDK 는 여전히 필요** (하나 예외).
+  - **결론**: Liberica JDK 25 or OpenJDK 21 필요 (bootBuildImage 실행 위해). `winget install --id BellSoft.LibericaJDK.21.Full` 정도.
+- ❌ IntelliJ / Eclipse — IDE 는 Dev workstation 만
+- ❌ Node.js (프로젝트 FE 개발용) — 정적 dist 만 Caddy 로 서빙, host 에 Node 불필요. **Claude Code CLI 위해서만** Node 필요 (10.2 참조).
+
+## 10.5 재배포용 JDK 설치
+
+```powershell
+winget install --id BellSoft.LibericaJDK.21.Full
+# 또는 프로젝트가 Java 25 요구 시:
+winget install --id BellSoft.LibericaJDK.25.Full
+```
+
+프로젝트별 요구 버전은 각 프로젝트의 `build.gradle.kts` 의 `jvmToolchain` 확인. cir-forensic 은 25.
 
 ---
 
@@ -482,22 +507,42 @@ cd F:\workspaces\dev-workspace
 claude
 ```
 
-새 세션 시작 시 CLAUDE.md 자동 로드. 이 문서의 뒷부분 (부록 C) 의 셋업 지시 사항 그대로 붙여넣기:
+새 세션 시작 시 CLAUDE.md 자동 로드. Prod 셋업 지시:
 
 ```
 prod 워크스테이션 셋업 진행. dev-workspace 의 CLAUDE.md 다 읽고:
 
-1. .env 파일 만들기 (dev-workspace/infra/.env.example 참조 + 위 계획된 값)
-2. Caddy + CoreDNS profile 로 인프라 기동 (docker compose --profile proxy --profile dns up -d)
-3. 4개 프로젝트 (cir-forensic-ai-be / cir-cti-* / cir-pentest-* / task-management) clone 
-   in F:\workspaces\
-4. 각 프로젝트의 stable branch checkout + build (gradle build)
-5. 각 프로젝트의 GitHub Actions 로 CI/CD 파이프라인 안내
-6. LAN 방화벽 열기 (80, 443, 8443, 8888)
-7. 검증: 팀원 PC 에서 http://cir-forensic.internal 접속 테스트
+1. .env 파일 만들기 (dev-workspace/infra/.env.example 참조)
+   - Prod 컴퓨터: cirtech (IP 10.77.90.3). Dev workstation 은 10.77.90.1.
+
+2. 공유 인프라 컨테이너 기동:
+   docker compose --profile proxy --profile dns \
+                  --profile db --profile cache --profile search \
+                  up -d
+   (Caddy + CoreDNS + Postgres + Redis + OpenSearch)
+
+3. 4개 프로젝트 clone (main branch, F:\workspaces\ 하위):
+   - cir-forensic-ai-be, cir-forensic-ai-dashboard
+   - cir-cti-be, cir-cti-fe
+   - cir-pentest-ai-be, cir-pentest-ai-dashboard
+   - task-management-be, task-management-dashboard
+
+4. 각 BE 프로젝트 Docker 이미지 build:
+   ./gradlew bootBuildImage --imageName=<project-name>:stable
+
+5. 각 FE 프로젝트 정적 dist build:
+   npm ci && npm run build
+   → dist/ 를 Caddy volume mount 로 연결
+
+6. docker-compose.yml 의 prod-be profile 로 BE 컨테이너 기동:
+   docker compose --profile prod-be up -d
+
+7. LAN 방화벽 열기 (80, 443, 8443, 8888, 53 UDP)
+
+8. 검증: 로컬 curl → 팀원 PC 에서 http://cir-forensic.internal 접속 테스트
 ```
 
-Claude Code 가 순차적으로 진행하며 확인 필요할 때 질문.
+Claude Code 가 순차 진행하며 결정 필요 시 질문.
 
 ---
 
@@ -556,85 +601,117 @@ Root cert 위치 (Prod 워크스테이션 Caddy 컨테이너 안):
 
 ---
 
-# 13. GitHub Actions CI/CD 파이프라인 (자동 배포)
+# 13. 배포 파이프라인 (단순 pull + build)
 
 ## 13.1 개요
 
-Dev 워크스테이션에서 → feature branch → PR → **main merge** → GitHub Actions 트리거 → **build + SBOM + CVE** 진단 → **Docker image push** to GitHub Container Registry → Prod 워크스테이션이 **webhook 또는 pull** 해서 자동 배포.
+Dev workstation 의 **stable worktree 패턴을 그대로 Prod 로 이동**. 별도 CI/CD 시스템 도입 X — 단순 스크립트가 정직.
 
-## 13.2 필요 GitHub Actions workflows (각 프로젝트 repo 에)
+**흐름**:
+```
+Dev workstation  →  git push (feature branch, PR)
+                  →  main merge  (GitHub)
+                                     │
+                                     ▼
+Prod workstation:
+  git pull origin main
+  ./gradlew bootBuildImage --imageName=cir-forensic-be:stable
+  docker compose up -d --force-recreate cir-forensic-be
+```
 
-- `.github/workflows/build.yml` — build + test
-- `.github/workflows/sbom.yml` — SBOM 생성 (Syft) + cir-devsecops-platform 의 CVE enrichment
-- `.github/workflows/deploy.yml` — image push + Prod 알림
+## 13.2 stable worktree 재현 방식
 
-기존 프로젝트에 없다면 dev-workspace 의 templates/github/workflows/ 참조 (신규 프로젝트에 자동 복사됨).
-
-## 13.3 Prod 워크스테이션의 배포 방법 3 옵션
-
-### 옵션 A — pull 방식 (Cron 스케줄)
+Dev workstation 에서 이미 검증된 패턴 그대로:
 
 ```powershell
-# Task Scheduler 로 5분마다 실행
 cd F:\workspaces\cir-forensic-ai-be
-git pull origin main
-docker compose pull
-docker compose up -d
+git checkout main
+
+# stable worktree 만들기 (선택 — 옵션 A 는 main branch 자체를 stable 로 사용)
+# 옵션 B: worktree 로 명시적 stable 분리
+git worktree add ../cir-forensic-ai-be-stable main
+cd ../cir-forensic-ai-be-stable
 ```
 
-단순. 변경 감지 늦음 (5분 지연).
+Dev workstation 은 `dev worktree + stable worktree` 병행 → 자원 경쟁. **Prod 는 stable 하나만** 필요. worktree 분리 없이 main branch 를 직접 checkout 해서 사용해도 충분 (옵션 A).
 
-### 옵션 B — webhook 방식 (GitHub → Prod)
+## 13.3 BE 는 Docker 이미지로 실행 (host 프로세스 X)
 
-GitHub 의 webhook 설정 → Prod 워크스테이션의 receiver (예: **Adnan Hodzic/github-webhook-listener** or 간단한 Node script) → git pull + docker restart.
+Dev workstation 에서는 gradle bootRun (host JDK 실행). **Prod 에서는 Docker 이미지**:
 
-즉시 반영. Prod 에 webhook receiver 서비스 필요.
+- **장점**: JDK 설치 불필요, 버전 격리, `docker compose restart` 만으로 배포/롤백, 리소스 격리
+- **build 방식**: Spring Boot 는 `./gradlew bootBuildImage` (Paketo buildpacks) 로 별도 Dockerfile 없이 이미지 생성
 
-### 옵션 C — GitHub Actions self-hosted runner
-
-Prod 워크스테이션에 GitHub Actions self-hosted runner 설치. GitHub 에서 workflow trigger → runner 가 Prod 에서 직접 실행. 가장 flexible.
-
-**추천**: 옵션 C — self-hosted runner. 이유:
-- Prod 방화벽 안 열어도 됨 (runner 가 outbound 만)
-- GitHub Actions UI 에서 배포 상태 확인
-- Failure retry / secret 관리 GitHub 표준 활용
-
-Self-hosted runner 설치:
-```
-GitHub → dev-workspace repo → Settings → Actions → Runners → New self-hosted runner (Windows)
-→ 안내대로 진행 (PowerShell 스크립트 실행)
+```powershell
+cd F:\workspaces\cir-forensic-ai-be
+./gradlew bootBuildImage --imageName=cir-forensic-be:stable
+# → docker images 에 cir-forensic-be:stable 등록됨
 ```
 
-## 13.4 SBOM + CVE 파이프라인 (cir-devsecops-platform 통합)
-
-cir-devsecops-platform 이 이미 만들어진 도구 — GitHub Actions workflow 에 통합:
-
+**Compose 파일 예시** (dev-workspace/infra/docker-compose.yml 의 `prod-be` profile 로 추가 예정):
 ```yaml
-# .github/workflows/sbom-cve.yml
-name: SBOM + CVE Scan
-on: [push, pull_request]
-jobs:
-  scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install devsecops CLI
-        run: |
-          # cir-devsecops-platform 의 pre-built binary 다운로드 or build
-          ./gradlew installDist
-      - name: SBOM generate (Syft)
-        run: syft . -o cyclonedx-json=sbom.json
-      - name: CVE enrich (CISA KEV + NVD)
-        run: |
-          devsecops enrich \
-            --sbom sbom.json \
-            --feed cisa-kev --feed nvd \
-            --output findings.json
-      - name: Create GitHub issue for high severity CVEs
-        run: devsecops gitlab-issue-create --findings findings.json --severity high
+services:
+  cir-forensic-be:
+    image: cir-forensic-be:stable
+    container_name: cir-forensic-be
+    profiles: ["prod-be"]
+    ports: ["8086:8080"]  # Caddy 가 :8086 으로 proxy
+    environment:
+      SPRING_PROFILES_ACTIVE: local,stable
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/forensic
+      # ... (application-stable.yml + env)
+    depends_on: [postgres, redis, opensearch]
+    restart: unless-stopped
 ```
 
-자세한 config 는 cir-devsecops-platform 의 README 참조.
+## 13.4 Caddy routing 재사용
+
+Dev workstation 의 Caddyfile 그대로 사용 — Caddy 가 `host.docker.internal:8086` 로 proxy 하는데, Prod 에서는 컨테이너의 published port 도 :8086. **Caddyfile 편집 불필요**.
+
+(만약 Caddy 자체를 컨테이너 network 안에 두려면 `host.docker.internal:8086` → `cir-forensic-be:8080` 으로 변경. 지금은 단순화 위해 published port 방식 유지.)
+
+## 13.5 재배포 스크립트 (deploy.ps1)
+
+각 프로젝트 폴더에 두거나 dev-workspace/scripts/ 에 모아둠:
+
+```powershell
+# F:\workspaces\dev-workspace\scripts\redeploy-forensic-be.ps1
+$ErrorActionPreference = "Stop"
+$PROJECT = "F:\workspaces\cir-forensic-ai-be"
+
+cd $PROJECT
+git fetch origin main
+$LOCAL = git rev-parse HEAD
+$REMOTE = git rev-parse origin/main
+if ($LOCAL -eq $REMOTE) {
+    Write-Host "이미 최신 (SHA=$LOCAL). 재배포 skip."
+    exit 0
+}
+
+Write-Host "새 커밋 감지: $LOCAL → $REMOTE"
+git pull origin main
+./gradlew bootBuildImage --imageName=cir-forensic-be:stable
+
+cd F:\workspaces\dev-workspace\infra
+docker compose --profile prod-be up -d --force-recreate cir-forensic-be
+docker compose --profile prod-be logs --tail 30 cir-forensic-be
+```
+
+이 스크립트 4개 (프로젝트마다) + master redeploy.ps1 (4개 순차 호출).
+
+## 13.6 (옵션) Task Scheduler 자동 pull
+
+간단한 정기 배포는 Windows Task Scheduler 로:
+
+```powershell
+# 매일 새벽 4시 (main 에 변화 있으면 자동 재배포)
+Register-ScheduledTask -TaskName "prod-redeploy-forensic" `
+  -Action (New-ScheduledTaskAction -Execute "pwsh.exe" -Argument "-File F:\workspaces\dev-workspace\scripts\redeploy-forensic-be.ps1") `
+  -Trigger (New-ScheduledTaskTrigger -Daily -At 4am) `
+  -RunLevel Highest
+```
+
+Webhook 이나 GitHub Actions runner 는 지금 스코프 밖. 필요해지면 그때 추가.
 
 ---
 
@@ -659,13 +736,12 @@ jobs:
 - [ ] 팀원 PC 브라우저에서 `http://cir-forensic.internal` → dashboard 정상 로드
 - [ ] HTTPS 는 Caddy root cert 신뢰 등록 후 `https://cir-forensic.internal:8443`
 
-## 14.4 CI/CD
+## 14.4 재배포
 
-- [ ] Dev 워크스테이션에서 test PR → main merge → GitHub Actions build 실행
-- [ ] SBOM 생성 확인 (`sbom.json` artifact)
-- [ ] CVE 발견 → GitHub Issue 자동 생성
-- [ ] Prod 워크스테이션 자동 pull + docker restart (옵션에 따라)
-- [ ] Prod 의 새 image 로 서비스 재구동 확인
+- [ ] Dev 워크스테이션에서 test PR → main merge
+- [ ] Prod 워크스테이션에서 `redeploy-forensic-be.ps1` 수동 실행 → `git pull` + `bootBuildImage` + `docker compose up`
+- [ ] 재구동 후 curl 재확인 (14.2 재실행)
+- [ ] Task Scheduler 등록 시 다음 새벽 자동 실행 확인
 
 ---
 
@@ -711,14 +787,22 @@ A:
    - Yes → 방화벽 포트 80 열려있나?
 3. Caddy 로그: `docker logs caddy` → 요청 도달했나?
 
-## 15.4 GitHub Actions runner 관련
+## 15.4 재배포 스크립트 관련
 
-**Q: self-hosted runner 가 offline**
+**Q: `./gradlew bootBuildImage` 가 실패 (Docker daemon 관련)**
 
 A:
-1. `Get-Service actions.runner*` → 상태 확인
-2. `Restart-Service actions.runner.<repo>.<runner-name>`
-3. `%LOCALAPPDATA%\actions-runner\_diag\` 로그 확인
+1. Docker Desktop 실행 중인지 확인
+2. `docker version` 정상 응답 여부
+3. gradle wrapper 권한 (Windows 는 `./gradlew.bat` or PowerShell 에서 `.\gradlew.bat`)
+4. Paketo builder 이미지 pull 실패 시 network 확인
+
+**Q: docker compose up 후에도 컨테이너가 즉시 종료 (Exit 1)**
+
+A: `docker compose logs cir-forensic-be` → Spring startup 오류 확인. 대부분 profile / DB 접속 문제:
+- `SPRING_PROFILES_ACTIVE=local,stable` 로 설정됐는지 (dev workstation 트러블슈팅 참고)
+- `SPRING_DATASOURCE_URL` 이 `postgres:5432` (container name) 인지 (`localhost:5432` X — 다른 컨테이너 못 찾음)
+- `depends_on` 에 postgres/redis/opensearch 다 있는지
 
 ---
 
@@ -775,72 +859,118 @@ Prod 워크스테이션은 **Pro for Workstations** 강력 추천. 없으면 Pro
 
 # 부록 C. 자동 셋업 스크립트 초안
 
-Windows 설치 + 필수 소프트웨어 (Docker/Git/Claude) 설치 완료 후 실행.
+Windows 설치 + 필수 소프트웨어 (Docker/Git/JDK/Claude Code) 설치 완료 후 실행.
 
 ```powershell
 # prod-bootstrap.ps1
 # 관리자 PowerShell 에서 실행
 
+$ErrorActionPreference = "Stop"
 $WORKSPACE_ROOT = "F:\workspaces"
+$GH_USER = "leeseunghyeon-eralish"
 
 # 1. dev-workspace clone
 New-Item -ItemType Directory -Force -Path $WORKSPACE_ROOT | Out-Null
-cd $WORKSPACE_ROOT
-git clone git@github.com:leeseunghyeon-eralish/dev-workspace.git
-cd dev-workspace
+Set-Location $WORKSPACE_ROOT
+if (-not (Test-Path dev-workspace)) {
+    git clone "git@github.com:$GH_USER/dev-workspace.git"
+}
+Set-Location dev-workspace
 
-# 2. .env 설정 (samples 복사)
-Copy-Item infra/.env.example infra/.env
+# 2. .env 설정
+if (-not (Test-Path infra/.env)) {
+    Copy-Item infra/.env.example infra/.env
+    Write-Host "⚠ infra/.env 생성됨. 필요 시 수정 (default 값으로 시작 가능)."
+}
 
-# 3. Docker Desktop 이미 실행 중이어야 함
-docker info 2>&1 | Select-String "Server Version"
+# 3. Docker Desktop 확인
+docker info | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Docker Desktop 이 실행 중이 아님" }
 
-# 4. Docker 네트워크 + 공용 인프라 기동
-cd infra
-docker compose --profile proxy --profile dns --profile db --profile cache --profile search up -d
+# 4. 공용 인프라 기동 (Caddy + CoreDNS + DB + Cache + Search)
+Set-Location infra
+docker compose `
+    --profile proxy --profile dns `
+    --profile db --profile cache --profile search `
+    up -d
 
-# 5. 4 프로젝트 clone
-cd $WORKSPACE_ROOT
+# 5. 4 프로젝트 clone (main branch)
+Set-Location $WORKSPACE_ROOT
 $projects = @(
-    "cir-forensic-ai-be",
-    "cir-forensic-ai-dashboard",  # dist 서빙용
-    "cir-cti-be",
-    "cir-cti-fe",
-    "cir-pentest-ai-be",
-    "cir-pentest-ai-dashboard",
-    "task-management-be",
-    "task-management-dashboard"
+    "cir-forensic-ai-be", "cir-forensic-ai-dashboard",
+    "cir-cti-be", "cir-cti-fe",
+    "cir-pentest-ai-be", "cir-pentest-ai-dashboard",
+    "task-management-be", "task-management-dashboard"
 )
 foreach ($p in $projects) {
     if (-not (Test-Path $p)) {
-        git clone "git@github.com:leeseunghyeon-eralish/$p.git"
-        cd $p
+        git clone "git@github.com:$GH_USER/$p.git"
+        Set-Location $p
         git checkout main
-        cd ..
+        Set-Location ..
+    } else {
+        Write-Host "$p exists — skip clone"
     }
 }
 
-# 6. 각 BE 프로젝트 build + docker image
-# (project 별 상세는 각 CLAUDE.md 참조)
+# 6. BE 프로젝트 Docker 이미지 build (Paketo bootBuildImage)
+$beProjects = @{
+    "cir-forensic-ai-be" = "cir-forensic-be:stable"
+    "cir-cti-be"         = "cir-cti-be:stable"
+    "cir-pentest-ai-be"  = "cir-pentest-be:stable"
+    "task-management-be" = "task-management-be:stable"
+}
+foreach ($proj in $beProjects.Keys) {
+    Write-Host "`n=== Building $proj → $($beProjects[$proj]) ==="
+    Set-Location "$WORKSPACE_ROOT\$proj"
+    .\gradlew.bat bootBuildImage --imageName=$($beProjects[$proj])
+}
 
-# 7. LAN 방화벽 열기
-New-NetFirewallRule -DisplayName "Caddy HTTP" -Direction Inbound -Protocol TCP -LocalPort 80 -Action Allow -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName "Caddy HTTPS" -Direction Inbound -Protocol TCP -LocalPort 443 -Action Allow -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName "Caddy Team HTTPS" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName "Caddy Team HTTP" -Direction Inbound -Protocol TCP -LocalPort 8888 -Action Allow -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName "CoreDNS" -Direction Inbound -Protocol UDP -LocalPort 53 -Action Allow -ErrorAction SilentlyContinue
+# 7. FE 정적 dist build (Caddy volume mount 로 서빙)
+$feProjects = @(
+    "cir-forensic-ai-dashboard",
+    "cir-cti-fe",
+    "cir-pentest-ai-dashboard",
+    "task-management-dashboard"
+)
+foreach ($fe in $feProjects) {
+    Write-Host "`n=== FE build: $fe ==="
+    Set-Location "$WORKSPACE_ROOT\$fe"
+    if (Test-Path package-lock.json) { npm ci } else { npm install }
+    npm run build
+}
 
-# 8. Claude Code 세션 시작 안내
-Write-Host "`n=== 다음 단계: Claude Code 로 자동화 ==="
-Write-Host "cd F:\workspaces\dev-workspace"
-Write-Host "claude"
-Write-Host "→ '이 워크스테이션 prod 셋업 완료. 각 BE 프로젝트 stable build + deploy 진행해줘.'"
+# 8. LAN 방화벽 열기
+$rules = @(
+    @{Name="Caddy-HTTP";       Port=80;   Protocol="TCP"},
+    @{Name="Caddy-HTTPS";      Port=443;  Protocol="TCP"},
+    @{Name="Caddy-Team-8443";  Port=8443; Protocol="TCP"},
+    @{Name="Caddy-Team-8888";  Port=8888; Protocol="TCP"},
+    @{Name="Caddy-Team-8889";  Port=8889; Protocol="TCP"},
+    @{Name="CoreDNS";          Port=53;   Protocol="UDP"}
+)
+foreach ($r in $rules) {
+    Get-NetFirewallRule -Name $r.Name -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+    New-NetFirewallRule -Name $r.Name -DisplayName $r.Name `
+        -Direction Inbound -Protocol $r.Protocol -LocalPort $r.Port -Action Allow | Out-Null
+}
 
-Write-Host "`n검증: docker compose ps"
-docker compose --profile proxy ps
+# 9. BE 컨테이너 기동 (prod-be profile — docker-compose.yml 에 정의 필요)
+Set-Location "$WORKSPACE_ROOT\dev-workspace\infra"
+docker compose --profile prod-be up -d
+
+# 10. 검증
+Write-Host "`n=== 검증 ==="
+docker compose ps
+Write-Host "`ncurl http://localhost:80"
+Invoke-WebRequest http://localhost:80 -UseBasicParsing -TimeoutSec 5 | Select-Object StatusCode
+
+Write-Host "`n✅ Prod bootstrap 완료. 팀원 안내:"
+Write-Host "  1. DNS 서버 → 10.77.90.3 로 설정"
+Write-Host "  2. http://cir-forensic.internal / http://cir-cti.internal / http://cir-pentest.internal 접속"
 ```
 
-이 스크립트를 `dev-workspace/scripts/prod-bootstrap.ps1` 로 저장 (미래에 재사용).
+이 스크립트를 `dev-workspace/scripts/prod-bootstrap.ps1` 로 저장 (issue #26 후속 작업).
 
 ---
 
@@ -893,13 +1023,19 @@ Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceAlias -like "*
 
 이 문서로 Prod 워크스테이션 초기 셋업 완료 후 진행할 것들:
 
-- [ ] cir-devsecops-platform 의 GitHub Actions 통합 (SBOM+CVE)
-- [ ] 자동 백업 스크립트 Task Scheduler 등록
+- [ ] 각 프로젝트의 `bootBuildImage` 자동화 및 재배포 스크립트 실전 검증
+- [ ] docker-compose.yml 의 `prod-be` profile 정의 (4 BE 컨테이너)
+- [ ] Task Scheduler 로 재배포 스크립트 자동 실행 등록
+- [ ] 자동 백업 스크립트 Task Scheduler 등록 (부록 A)
 - [ ] 팀원 PC 의 DNS 설정 배포 안내 문서 별도 작성
 - [ ] Caddy root cert 팀원 배포 안내
 - [ ] 모니터링 대시보드 (Grafana 등) 활성화 검토
-- [ ] 알림 (Slack/Discord) 연동 검토 (Docker 헬스체크 fail, GitHub Actions 실패 등)
 - [ ] AWS sentinel-cti destroy (이전 요청 pending)
+
+**스코프 밖** (필요해지면 별도 검토):
+- GitHub Actions self-hosted runner
+- SBOM/CVE 파이프라인 (cir-devsecops-platform 통합)
+- Webhook 즉시 배포
 
 ---
 

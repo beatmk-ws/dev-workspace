@@ -3,7 +3,7 @@
   "milestoneIdentity": "Master Workspace Experiment — 3-tier 아키텍처 (dev-workspace → *-workspace → service repos) + Codex 통합 워크플로 (design + cross-review) + plan structure refactor",
   "status": "in_progress",
   "createdAt": "2026-05-13",
-  "branches": ["v0.9.0-codex-p2-fixes", "feature/phase-9-master-workspace-experiment (legacy naming)"],
+  "branches": ["v0.9.0-codex-p2-fixes", "v0.9.0-prod-workstation-docs", "feature/phase-9-master-workspace-experiment (legacy naming)"],
   "scope": "1) Cross-model review skill (Codex CLI integration) — Done. 2) Agent View + Subagent 패턴 검증 — partial (frontend-dev/backend-dev 정의 + auto-route 검증). 3) tasklab 실험 결과 → cir-cti reframe (OpenCTI clone, Indicator vertical slice). 4) lab/tasklab-* 폐기 — done. 5) Plan structure refactor (index + per-milestone files) — done. 6) /setup workspace + service-workspace-aware mode codification — codified (testing pending). 7) /milestone codex --cross-design dialog — codified (testing pending). 8) /issue + /release new plan structure 적응 — codified (testing pending). 9) Master workflow auto-trigger (cross-review --commit --issue + milestone codeReviews write-back) — codified (testing pending). 10) Agent Teams experimental 활성 + Agent View 문서화 — codified (testing pending). 다음: views/teams/setup 통합 테스트 → cir-cti 신규 시작.",
   "issues": [
     { "n": 10, "title": "[meta] phase-9 — Master Workspace Experiment (parent)", "status": "in_progress" },
@@ -15,7 +15,8 @@
     { "n": 16, "title": "[experiment] cir-forensic-workspace 신규 (Week 4 결정 후)", "status": "open" },
     { "n": 17, "title": "[infra] phase-9.0 dev-workspace automation backfill", "status": "closed", "completedAt": "2026-05-14" },
     { "n": 18, "title": "[fix] codex review P2 결함 3건", "status": "closed", "completedAt": "2026-05-14" },
-    { "n": 20, "title": "Codex issue-driven workflow harness", "status": "closed", "track": "infra", "priority": "P2", "completedAt": "2026-05-19" }
+    { "n": 20, "title": "Codex issue-driven workflow harness", "status": "closed", "track": "infra", "priority": "P2", "completedAt": "2026-05-19" },
+    { "n": 26, "title": "[v0.9.0] Prod 워크스테이션 셋업 계획 (dev/prod 분리)", "status": "open", "track": "infra", "priority": "P2" }
   ],
   "decisions": [
     "Single Project A 모델: master workspace 의 GitHub Project 를 자식 repos 가 공유 (별도 Project X) — 검증됨 (Tasklab #7 폐기 전에 검증)",
